@@ -279,7 +279,20 @@ impl Engine {
     pub fn config(&self) -> AppConfig {
         let mut cfg = self.cfg.read().unwrap().clone();
         cfg.sage_unsupported = self.lacks_sage_attention(&cfg);
+        cfg.second_gpu_missing = self.lacks_second_gpu(&cfg);
         cfg
+    }
+
+    /// Fork: a second GPU is set that the engine does not list (`--list-devices`), e.g. "cuda2"
+    /// on a computer with one card: sd-server would refuse to start ("backend 'cuda2' was not
+    /// found"). Unknown (no engine, or the probe failed) counts as there.
+    fn lacks_second_gpu(&self, cfg: &AppConfig) -> bool {
+        let want = cfg.second_gpu.trim();
+        if want.is_empty() || cfg.gpu_backend == crate::config::GpuBackend::Metal {
+            return false;
+        }
+        let devices = self.devices_of(&cfg.server_exe());
+        !devices.is_empty() && !devices.iter().any(|(n, _)| n.eq_ignore_ascii_case(want))
     }
 
     /// The card `cfg` runs the CUDA engine on can't run SageAttention. Uses the cached card
@@ -709,7 +722,12 @@ impl Engine {
 
     /// The engine's devices (`--list-devices`); empty until the engine is installed.
     pub fn devices(&self) -> Vec<(String, String)> {
-        let exe = self.config().server_exe();
+        let exe = self.cfg.read().unwrap().server_exe();
+        self.devices_of(&exe)
+    }
+
+    fn devices_of(&self, exe: &std::path::Path) -> Vec<(String, String)> {
+        let exe = exe.to_path_buf();
         let mtime = std::fs::metadata(&exe).and_then(|m| m.modified()).ok();
         if mtime.is_none() {
             return Vec::new();
