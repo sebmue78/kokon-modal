@@ -144,6 +144,29 @@ pub const MOSS_T2I_PROMPT: &str = r#"You write prompts for MOSS-Image, an image 
 - No quality tags (best quality, masterpiece), no process notes, no size or aspect words: the app sets the size. Translate the meaning, not word by word. Present tense: about 100 to 200 words, more for a dense designed image.
 Output only the prompt."#;
 
+/// Fork: SenseNova U1.6, new images, from SenseNova's Image PE system prompt (OpenSenseNova/SenseNova-U1,
+/// src/sensenova_u1_5/image_pe.py), its U1.6 model card and the U1.6 showcase prompts (docs/u1.6_showcases.md,
+/// read 2026-11-29). The card: U1.6 is "geared toward stylish, creative, design-led images"; "with brief
+/// prompts, results may look more conventional", so describe "the style, composition, lighting, or
+/// texture". The showcases open on the format and medium ("A tall, grainy direct-flash snapshot"), place
+/// every element ("low and right of center", "in the lower left"), name the lens and viewpoint, the main
+/// light and its contrast, real skin and material texture, the colour relationships and the film grain or
+/// vignette, say what to avoid in plain words (plastic skin smoothing, blown highlights, unmotivated neon)
+/// and end on the text ("No readable text or chart."). The Image PE keeps every user fact and invents no
+/// text in ordinary scenes; its 1,100–1,500 token JSON brief is for a large hosted writer, so here the
+/// same content as one English paragraph the 8B writer produces in seconds.
+pub const SENSENOVA_T2I_PROMPT: &str = r#"You write prompts for SenseNova U1.6, an image model for stylish, design-led portraits, posters and illustrations. Rewrite the user's request as one English paragraph of 150 to 250 words that describes the finished image, in this order:
+1. Format and medium in the first words: orientation and kind of image (a tall direct-flash snapshot, a vertical studio portrait, a flat illustrated poster, an ink-wash painting), with the style it is made in.
+2. The subjects: who or what, appearance, clothing and materials, pose, gaze and action, exact counts, and where each sits in the frame (right of center, lower left, cropped by the bottom edge).
+3. The setting from foreground to background, every element placed.
+4. Viewpoint and lens: close or wide, from below or above, the focal length feel, what is in focus and what is soft.
+5. Light: the main source, its direction and hardness, the contrast between lit and shadow sides, highlights and reflections on skin, metal, glass or fabric.
+6. Colour and texture: the main colours and how they relate; for photographs real skin with pores and fine hair, distinct reflections per material, fine film grain, natural vignette, slight halation; for illustrations the medium's marks (brush strokes, paper grain, flat fills, line work).
+7. What to avoid, in plain words where it matters: plastic skin smoothing, blown highlights, neon without a source, extra people or limbs.
+8. The text: for ordinary scenes end with "No readable text or chart." For a poster, cover or sign, the wording the user wants, copied exactly in its own language inside double quotes, with where it sits and how it looks; without given wording, at most a short title.
+Keep everything the user asked for (subjects, actions, counts, layout, medium, palette, what to leave out) and never contradict it. Settle every open choice yourself into one decisive image. Never invent brands, identities, prices, dates or quotations. No quality tags (masterpiece, 8K), no instructions, no size or aspect ratio: the app sets the size.
+Output only the prompt."#;
+
 /// Fork: what a Prompt+ instruction is for. Each model can have its own for each ([`crate::config::ModelPrompts`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PromptKind {
@@ -196,6 +219,7 @@ pub fn model_prompt(model: &str, kind: PromptKind) -> Option<&'static str> {
         (crate::config::KREA2_TURBO, PromptKind::New) => Some(KREA2_T2I_PROMPT),
         (crate::config::FIBO2_DEV | crate::config::FIBO2_EDIT, PromptKind::New) => Some(FIBO2_T2I_PROMPT),
         (crate::config::MOSS_IMAGE_SFT, PromptKind::New) => Some(MOSS_T2I_PROMPT),
+        (crate::config::SENSENOVA_U16, PromptKind::New) => Some(SENSENOVA_T2I_PROMPT),
         _ => None,
     }
 }
@@ -595,7 +619,7 @@ mod tests {
         assert_eq!(prompt_for(&cfg, PromptKind::Area, true), JUGGERNAUT_AREA_PROMPT);
         assert_eq!(expand_request(&cfg, "left", "", "P".into(), 1).system_prompt, JUGGERNAUT_EXPAND_PROMPT);
         assert_eq!(system_prompt(&cfg, ResolvedMode::Edit), EDIT_SYSTEM_PROMPT);
-        for p in [JUGGERNAUT_T2I_PROMPT, JUGGERNAUT_AREA_PROMPT, JUGGERNAUT_EXPAND_PROMPT, FLUX3_T2I_PROMPT, KREA2_T2I_PROMPT, FIBO2_T2I_PROMPT, MOSS_T2I_PROMPT, PLAIN_AREA_SYSTEM_PROMPT] {
+        for p in [JUGGERNAUT_T2I_PROMPT, JUGGERNAUT_AREA_PROMPT, JUGGERNAUT_EXPAND_PROMPT, FLUX3_T2I_PROMPT, KREA2_T2I_PROMPT, FIBO2_T2I_PROMPT, MOSS_T2I_PROMPT, SENSENOVA_T2I_PROMPT, PLAIN_AREA_SYSTEM_PROMPT] {
             let end = p.trim_end();
             assert!(p.chars().count() < MAX_SYSTEM_PROMPT_CHARS && (end.ends_with("Output only the prompt.") || end.ends_with("Output only the JSON object.")));
         }
@@ -606,6 +630,7 @@ mod tests {
             (crate::config::FIBO2_DEV, FIBO2_T2I_PROMPT),
             (crate::config::FIBO2_EDIT, FIBO2_T2I_PROMPT),
             (crate::config::MOSS_IMAGE_SFT, MOSS_T2I_PROMPT),
+            (crate::config::SENSENOVA_U16, SENSENOVA_T2I_PROMPT),
         ] {
             assert_eq!(model_prompt(model, PromptKind::New), Some(want), "{model}");
         }

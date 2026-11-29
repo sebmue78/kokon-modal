@@ -73,6 +73,14 @@ export const CATALOG_MODELS: Record<string, CatalogModel> = {
     hint: "Photographic new images from text in 6 steps, brushed changes and Expand",
     about: `KandooAI's fine-tune of MOSS-Image for photography and film stills, with his Turbo built in: 6 steps without CFG, about 2 MP (Apache-2.0, commercial use allowed). Shares MOSS-Image's text encoder, so with MOSS-Image installed only the image model is new. Prompt+ follows KandooAI's prompting guide for it; another installed model (Qwen-Image 2.1 first) writes the prompt, which adds a model load. ${TEXT_ONLY}`,
   },
+  // Its own model id: one file holds the whole model (no text encoder or VAE of its own).
+  "sensenova-u1.6": {
+    name: "SenseNova U1.6",
+    full: "SenseNova U1.6 8B MoT",
+    hint: "Stylish portraits, posters and illustrations at about 4 MP; slow (text to image only)",
+    about:
+      "SenseNova's 8B model that draws directly in pixels, made for stylish portraits, posters and illustrations at about 4 MP (2048×2048). It runs its full 50 steps with CFG, so it is slow: about 2 minutes per image at Fast and 3.5 minutes at Best on an RTX 3090. One file holds the whole model (12 to 21 GB, chosen for your card). LoRAs don't apply to it yet. Describe the style, composition, light and texture, or turn on Prompt+: another installed model (Qwen-Image 2.1 first) writes the prompt, which adds a model load. Text to image only: no edits, brushed changes or Expand yet. Apache-2.0, commercial use allowed.",
+  },
 };
 
 /** The catalog ids, e.g. for the "<id>:<preset>" label of a running download. */

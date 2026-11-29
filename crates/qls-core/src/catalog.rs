@@ -892,6 +892,84 @@ pub fn juggernaut_files(p: &Preset) -> Download {
 pub const JUGGERNAUT_DOWNLOADS: &[Download] = &[JUGGERNAUT_Q4_0, JUGGERNAUT_Q8_0];
 
 // ---------------------------------------------------------------------------------------
+// Fork: SenseNova U1.6 8B MoT (SenseNova), pinned from the Hugging Face API on 2026-11-29. Apache-2.0.
+// SenseNova's own GGUFs (the understanding and generation weights in one file, diffusers names); the
+// engine finds the model by `language_model.model.layers.0.self_attn.q_proj_mot_gen.weight` and
+// embeds its tokenizer. ComfyUI's int8 file is not used: its weights are Hadamard-rotated per 256
+// columns ("convrot"), which only ComfyUI's kernels undo.
+// ---------------------------------------------------------------------------------------
+
+pub const SENSENOVA_PAGE: &str = "https://huggingface.co/sensenova/SenseNova-U1.6-8B-MoT-GGUF";
+
+/// SenseNova U1.6, 8-bit: for 24 GB and more. RTX 3090 (2026-11-29): 19.0 GB of weights and 0.56 GB
+/// of compute at 2048² on the card.
+pub const SENSENOVA_Q8_0: Download = Download {
+    id: "sensenova_u16_q8_0",
+    label: "SenseNova U1.6 Q8_0",
+    kind: FileKind::Model,
+    url: "https://huggingface.co/sensenova/SenseNova-U1.6-8B-MoT-GGUF/resolve/2427072366e0ea0688caac703727e02022641ac3/SenseNova-U1.6-8B-MoT-Q8_0.gguf",
+    fallback_urls: &[],
+    page: SENSENOVA_PAGE,
+    size: 20_695_981_472,
+    sha256: "097ca40a942211c89fe0e945add3d159839e904a16feb5f9d0d14ba8e6644806",
+    dest: "models/sensenova/SenseNova-U1.6-8B-MoT-Q8_0.gguf",
+    provides: &[],
+    engine_tag: None,
+};
+
+/// SenseNova U1.6, 6-bit: for 16 GB cards (15.3 GB of weights on an RTX 3090; auto-fit keeps what
+/// doesn't fit in RAM).
+pub const SENSENOVA_Q6_K: Download = Download {
+    id: "sensenova_u16_q6_k",
+    label: "SenseNova U1.6 Q6_K",
+    kind: FileKind::Model,
+    url: "https://huggingface.co/sensenova/SenseNova-U1.6-8B-MoT-GGUF/resolve/2427072366e0ea0688caac703727e02022641ac3/SenseNova-U1.6-8B-MoT-Q6_K.gguf",
+    fallback_urls: &[],
+    page: SENSENOVA_PAGE,
+    size: 16_620_178_848,
+    sha256: "e538414f42201294471a5fb8ec58e54af57e260cac297daa529829be294d1b9b",
+    dest: "models/sensenova/SenseNova-U1.6-8B-MoT-Q6_K.gguf",
+    provides: &[],
+    engine_tag: None,
+};
+
+/// SenseNova U1.6, 4-bit: for cards under 16 GB.
+pub const SENSENOVA_Q4_0: Download = Download {
+    id: "sensenova_u16_q4_0",
+    label: "SenseNova U1.6 Q4_0",
+    kind: FileKind::Model,
+    url: "https://huggingface.co/sensenova/SenseNova-U1.6-8B-MoT-GGUF/resolve/2427072366e0ea0688caac703727e02022641ac3/SenseNova-U1.6-8B-MoT-Q4_0.gguf",
+    fallback_urls: &[],
+    page: SENSENOVA_PAGE,
+    size: 12_281_421_216,
+    sha256: "135ccdde87ebf92f76a6f7a17d604f91df6ba15718f1dd847e0dbb766e8ad28b",
+    dest: "models/sensenova/SenseNova-U1.6-8B-MoT-Q4_0.gguf",
+    provides: &[],
+    engine_tag: None,
+};
+
+/// SenseNova's image model for a hardware preset: Q8_0 from 24 GB, Q6_K for 16 GB, else Q4_0.
+///
+/// No 8-step LoRA: SenseNova's (sensenova/SenseNova-U1.6-8B-MoT-LoRAs) changes each weight by about
+/// 6e-6, 200x less than a Q8_0 step (1.1e-3), so merging it into a quantized file rounds it away
+/// (measured on layer 10's down projection: 0.13 correlation with the LoRA); and the engine (commit
+/// 1814814) does not apply runtime LoRAs to this model (it keeps only `model.diffusion_model.*`
+/// names, while SenseNova loads with bare names). RTX 3090, 2026-11-29: the merged file gave hazy
+/// images at 8 steps; 50 steps at CFG 4 match SenseNova's showcases.
+pub fn sensenova_files(p: &Preset) -> Download {
+    if p.min_vram_mib >= 20 * 1024 {
+        SENSENOVA_Q8_0
+    } else if p.min_vram_mib >= 14 * 1024 {
+        SENSENOVA_Q6_K
+    } else {
+        SENSENOVA_Q4_0
+    }
+}
+
+/// The SenseNova files the catalog knows (found by file name in [`profile_model_downloads`]).
+pub const SENSENOVA_DOWNLOADS: &[Download] = &[SENSENOVA_Q4_0, SENSENOVA_Q6_K, SENSENOVA_Q8_0];
+
+// ---------------------------------------------------------------------------------------
 // FLUX.3 Image Klein (fork): sd.cpp's docs/flux3.md, pinned from the Hugging Face API on
 // 2026-10-28. FLUX Kommunity License (non-commercial; commercial outputs for qualifying users).
 // Its text encoder is Krea 2's Qwen3-VL 4B file and its VAE MOSS-Image's FLUX.2 file (the same
@@ -1261,7 +1339,7 @@ pub fn downloads_for(p: &Preset, backend: GpuBackend, sdcpp_dir: &Path) -> Vec<D
 pub fn profile_model_downloads(profile: &crate::config::ModelProfile) -> Vec<Download> {
     let qwen = [TURBO_Q4_K_M, TURBO_Q4_K, TURBO_F16, VAE, VAE_ORIGINAL, TEXT_ENCODER_Q4_K_M, TEXT_ENCODER_Q8_0, VISION_PROJECTOR];
     let official: Vec<Download> =
-        qwen.into_iter().chain(KREA2_DOWNLOADS.iter().copied()).chain(MOSS_DOWNLOADS.iter().copied()).chain(FLUX3_DOWNLOADS.iter().copied()).chain(FIBO2_DOWNLOADS.iter().copied()).chain(OMNI_DOWNLOADS.iter().copied()).chain(JUGGERNAUT_DOWNLOADS.iter().copied()).collect();
+        qwen.into_iter().chain(KREA2_DOWNLOADS.iter().copied()).chain(MOSS_DOWNLOADS.iter().copied()).chain(FLUX3_DOWNLOADS.iter().copied()).chain(FIBO2_DOWNLOADS.iter().copied()).chain(OMNI_DOWNLOADS.iter().copied()).chain(JUGGERNAUT_DOWNLOADS.iter().copied()).chain(SENSENOVA_DOWNLOADS.iter().copied()).collect();
     profile
         .files()
         .into_iter()

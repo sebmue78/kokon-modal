@@ -28,13 +28,19 @@ pub fn build_server_args(cfg: &AppConfig, profile: &ModelProfile) -> Vec<String>
         "127.0.0.1".into(),
         "--listen-port".into(),
         cfg.server_port.to_string(),
-        "--diffusion-model".into(),
+        // Fork: an all-in-one model (SenseNova) loads as a whole model: the engine looks its tensors up
+        // without the `model.diffusion_model.` prefix `--diffusion-model` gives them (RTX 3090, 2026-11-29:
+        // "tensor 'fm_modules.fm_head.conv1.bias' not in model metadata").
+        if profile.all_in_one() { "--model" } else { "--diffusion-model" }.into(),
         p(&profile.diffusion_model),
-        "--vae".into(),
-        p(&profile.vae),
-        "--llm".into(),
-        p(&profile.text_encoder),
     ];
+    // Fork: an all-in-one model (SenseNova) brings neither.
+    if !profile.vae.as_os_str().is_empty() {
+        a.extend(["--vae".into(), p(&profile.vae)]);
+    }
+    if !profile.text_encoder.as_os_str().is_empty() {
+        a.extend(["--llm".into(), p(&profile.text_encoder)]);
+    }
     if let Some(v) = &profile.vision_projector {
         a.push("--llm_vision".into());
         a.push(p(v));
@@ -50,6 +56,11 @@ pub fn build_server_args(cfg: &AppConfig, profile: &ModelProfile) -> Vec<String>
     if metal && placement == TextEncoderPlacement::Ram {
         // Unified memory: "system RAM" is the GPU's memory too, so a CPU copy only costs.
         placement = TextEncoderPlacement::Gpu;
+    }
+    if !metal && profile.all_in_one() && placement == TextEncoderPlacement::Ram {
+        // Fork: no text encoder to keep in RAM (SenseNova: one 12–21 GB model). Auto-fit keeps what
+        // fits on the card and the rest in RAM, instead of failing where the whole file doesn't fit.
+        placement = TextEncoderPlacement::Auto;
     }
     if metal && placement == TextEncoderPlacement::Gpu {
         // Weights stay on the Metal device as zero-copy mappings of the model files (needs
@@ -577,7 +588,11 @@ impl ServerManager {
         // Fork: a text encoder without an LM head (Qwen3-VL 4B: FLUX.3, Krea 2) runs from its copy
         // with one, so Prompt+ can write (`gguf_head`); made once, on the first start that needs it.
         let te = profile.text_encoder.clone();
-        let te = tokio::task::spawn_blocking(move || crate::gguf_head::text_encoder_for_launch(&te)).await.unwrap_or_else(|_| profile.text_encoder.clone());
+        let te = if te.as_os_str().is_empty() {
+            te
+        } else {
+            tokio::task::spawn_blocking(move || crate::gguf_head::text_encoder_for_launch(&te)).await.unwrap_or_else(|_| profile.text_encoder.clone())
+        };
         let launch_profile = ModelProfile { text_encoder: te, ..profile.clone() };
         let args = build_server_args(&run_cfg, &launch_profile);
         tracing::info!("starting {} {}", exe.display(), args.join(" "));
