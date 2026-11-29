@@ -28,7 +28,10 @@ pub fn build_server_args(cfg: &AppConfig, profile: &ModelProfile) -> Vec<String>
         "127.0.0.1".into(),
         "--listen-port".into(),
         cfg.server_port.to_string(),
-        "--diffusion-model".into(),
+        // Fork: an all-in-one model (SenseNova) loads as a whole model: the engine looks its tensors up
+        // without the `model.diffusion_model.` prefix `--diffusion-model` gives them (RTX 3090, 2026-11-29:
+        // "tensor 'fm_modules.fm_head.conv1.bias' not in model metadata").
+        if profile.all_in_one() { "--model" } else { "--diffusion-model" }.into(),
         p(&profile.diffusion_model),
     ];
     // Fork: an all-in-one model (SenseNova) brings neither.

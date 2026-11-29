@@ -103,9 +103,9 @@ pub const FIBO2_EDIT_PROFILE_ID: &str = "fibo-2.0-edit-turbo";
 /// Fork: SenseNova U1.6 8B MoT (sensenova/SenseNova-U1.6-8B-MoT, Apache-2.0): one model that
 /// understands and makes images, diffusing directly in RGB pixels, so it needs no separate text
 /// encoder or VAE (one GGUF holds everything; `ModelProfile::all_in_one`). stable-diffusion.cpp runs
-/// its text-to-image path (docs/sensenova_u1.md); edits are not implemented there. 50 steps at CFG 4
-/// on its own; SenseNova's 8-step LoRA (`catalog::SENSENOVA_8STEP_LORA`, set up with the model) makes
-/// it 8 steps without CFG.
+/// its text-to-image path (docs/sensenova_u1.md); edits are not implemented there. Kokon runs it with
+/// SenseNova's 8-step LoRA merged into the 8-bit file at install (`catalog::merge_sensenova`): 8 steps
+/// without CFG (50 at CFG 4 without it). The engine applies no LoRAs to this model (`merge`).
 pub const SENSENOVA_U16: &str = "sensenova-u1.6";
 pub const SENSENOVA_PROFILE_ID: &str = "sensenova-u1.6";
 /// Models from the catalog besides Qwen-Image 2.1, in the order Settings lists them.
@@ -352,11 +352,11 @@ impl RecommendedSettings {
         }
     }
 
-    /// Fork: SenseNova U1.6 (sd.cpp's docs/sensenova_u1.md, SenseNova's inference script and Image PE
-    /// guide): 50 Euler steps at CFG 4 with flow shift 3 (the server's default for it), sizes a
-    /// multiple of 32. Trained on ~4 MP buckets (2048x2048, 2496x1664, 2720x1536): "lower resolutions
-    /// are outside the training buckets", so the tiers stay near them. Its 8-step LoRA brings 8 steps
-    /// without CFG (`lora::sampling`). Text to image only.
+    /// Fork: SenseNova U1.6 with its 8-step LoRA merged in (its model card: 8 steps, CFG 1; sd.cpp's
+    /// docs/sensenova_u1.md: Euler, flow shift 3, the server's default for it), sizes a multiple of 32.
+    /// Trained on ~4 MP buckets (2048x2048, 2496x1664, 2720x1536): "lower resolutions are outside the
+    /// training buckets", so the tiers stay near them. RTX 3090, Q6_K, 8 steps (2026-11-29): 12 s at
+    /// 1024², 27 s at 2048². Text to image only.
     pub fn sensenova_u16() -> Self {
         Self {
             sampler: "euler".into(),
@@ -366,7 +366,7 @@ impl RecommendedSettings {
             align: 32,
             max_side: 2720,
             max_references: 0,
-            steps: 50,
+            steps: crate::catalog::SENSENOVA_8STEP_STEPS,
             turbo_sigmas: false,
             no_terminal_shift: false,
             simple_flow_shift: 0.0,
@@ -375,7 +375,7 @@ impl RecommendedSettings {
             prompt_vision: false,
             text_to_image: true,
             underscore_image_tags: false,
-            cfg_scale: 4.0,
+            cfg_scale: 1.0,
             layout: crate::layout::LayoutStyle::Words,
         }
     }
@@ -628,18 +628,17 @@ impl ModelProfile {
         }
     }
 
-    /// Fork: SenseNova U1.6 for a hardware preset (`catalog::sensenova_files`): SenseNova's own GGUF,
-    /// which holds the whole model (no text encoder, VAE or vision projector of its own).
-    pub fn sensenova_u16(sdcpp_dir: &Path, preset: &crate::catalog::Preset) -> Self {
-        let diffusion = crate::catalog::sensenova_files(preset);
-        let quant = diffusion.dest.rsplit('-').next().unwrap_or("").trim_end_matches(".gguf");
+    /// Fork: SenseNova U1.6, the same on every card: SenseNova's 8-bit GGUF with the 8-step LoRA merged in
+    /// (`catalog::SENSENOVA_8STEP_DEST`), which holds the whole model (no text encoder, VAE or vision
+    /// projector of its own).
+    pub fn sensenova_u16(sdcpp_dir: &Path, _preset: &crate::catalog::Preset) -> Self {
         Self {
             id: SENSENOVA_PROFILE_ID.into(),
-            display_name: format!("SenseNova U1.6 {quant} (text to image)"),
+            display_name: "SenseNova U1.6 8-step Q8_0 (text to image)".into(),
             model: SENSENOVA_U16.into(),
             source: ProfileSource::Official,
             scan_dir: None,
-            diffusion_model: diffusion.path(sdcpp_dir),
+            diffusion_model: crate::catalog::join_rel(sdcpp_dir, crate::catalog::SENSENOVA_8STEP_DEST),
             vae: PathBuf::new(),
             text_encoder: PathBuf::new(),
             vision_projector: None,

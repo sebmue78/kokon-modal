@@ -375,15 +375,14 @@ impl Engine {
 
     /// Fork: puts the speed LoRA that comes with the model in use in the LoRA library, on by default
     /// with its steps at CFG 1, once the file is there: Omni's Turbo LoRA (`catalog::OMNI_TURBO_LORA`,
-    /// 8 steps) and SenseNova's 8-step LoRA (`catalog::SENSENOVA_8STEP_LORA`). Does nothing when it is
-    /// already there (the user's settings for it stay) or for another model. Blocking.
+    /// 8 steps). (SenseNova's is merged into its model instead: `catalog::merge_sensenova`.) Does
+    /// nothing when it is already there (the user's settings for it stay) or for another model. Blocking.
     pub fn setup_omni_turbo(&self) -> AppResult<Option<LoraEntry>> {
-        use crate::catalog::{OMNI_TURBO_LORA, OMNI_TURBO_PAGE, OMNI_TURBO_STEPS, SENSENOVA_8STEP_LORA, SENSENOVA_8STEP_PAGE, SENSENOVA_8STEP_STEPS};
+        use crate::catalog::{OMNI_TURBO_LORA, OMNI_TURBO_PAGE, OMNI_TURBO_STEPS};
         let cfg = self.config();
         let model = cfg.profile().model.clone();
         let (file, name, steps, page) = match model.as_str() {
             crate::config::QWEN_OMNI => (OMNI_TURBO_LORA, "Omni Turbo (8 steps)", OMNI_TURBO_STEPS, OMNI_TURBO_PAGE),
-            crate::config::SENSENOVA_U16 => (SENSENOVA_8STEP_LORA, "SenseNova 8 steps", SENSENOVA_8STEP_STEPS, SENSENOVA_8STEP_PAGE),
             _ => return Ok(None),
         };
         let src = file.path(&cfg.sdcpp_dir);
