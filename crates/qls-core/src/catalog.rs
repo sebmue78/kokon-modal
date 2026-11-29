@@ -892,6 +892,97 @@ pub fn juggernaut_files(p: &Preset) -> Download {
 pub const JUGGERNAUT_DOWNLOADS: &[Download] = &[JUGGERNAUT_Q4_0, JUGGERNAUT_Q8_0];
 
 // ---------------------------------------------------------------------------------------
+// Fork: SenseNova U1.6 8B MoT (SenseNova), pinned from the Hugging Face API on 2026-11-29. Apache-2.0.
+// SenseNova's own GGUFs (the understanding and generation weights in one file, diffusers names); the
+// engine finds the model by `language_model.model.layers.0.self_attn.q_proj_mot_gen.weight` and
+// embeds its tokenizer. ComfyUI's int8 file is not used: its weights are Hadamard-rotated per 256
+// columns ("convrot"), which only ComfyUI's kernels undo.
+// ---------------------------------------------------------------------------------------
+
+pub const SENSENOVA_PAGE: &str = "https://huggingface.co/sensenova/SenseNova-U1.6-8B-MoT-GGUF";
+
+/// SenseNova U1.6, 6-bit: for 24 GB cards (an RTX 3090 or 4090).
+pub const SENSENOVA_Q6_K: Download = Download {
+    id: "sensenova_u16_q6_k",
+    label: "SenseNova U1.6 Q6_K",
+    kind: FileKind::Model,
+    url: "https://huggingface.co/sensenova/SenseNova-U1.6-8B-MoT-GGUF/resolve/2427072366e0ea0688caac703727e02022641ac3/SenseNova-U1.6-8B-MoT-Q6_K.gguf",
+    fallback_urls: &[],
+    page: SENSENOVA_PAGE,
+    size: 16_620_178_848,
+    sha256: "e538414f42201294471a5fb8ec58e54af57e260cac297daa529829be294d1b9b",
+    dest: "models/sensenova/SenseNova-U1.6-8B-MoT-Q6_K.gguf",
+    provides: &[],
+    engine_tag: None,
+};
+
+/// SenseNova U1.6, 8-bit: for 32 GB and more (unified memory included).
+pub const SENSENOVA_Q8_0: Download = Download {
+    id: "sensenova_u16_q8_0",
+    label: "SenseNova U1.6 Q8_0",
+    kind: FileKind::Model,
+    url: "https://huggingface.co/sensenova/SenseNova-U1.6-8B-MoT-GGUF/resolve/2427072366e0ea0688caac703727e02022641ac3/SenseNova-U1.6-8B-MoT-Q8_0.gguf",
+    fallback_urls: &[],
+    page: SENSENOVA_PAGE,
+    size: 20_695_981_472,
+    sha256: "097ca40a942211c89fe0e945add3d159839e904a16feb5f9d0d14ba8e6644806",
+    dest: "models/sensenova/SenseNova-U1.6-8B-MoT-Q8_0.gguf",
+    provides: &[],
+    engine_tag: None,
+};
+
+/// SenseNova U1.6, 4-bit: for cards under 24 GB.
+pub const SENSENOVA_Q4_0: Download = Download {
+    id: "sensenova_u16_q4_0",
+    label: "SenseNova U1.6 Q4_0",
+    kind: FileKind::Model,
+    url: "https://huggingface.co/sensenova/SenseNova-U1.6-8B-MoT-GGUF/resolve/2427072366e0ea0688caac703727e02022641ac3/SenseNova-U1.6-8B-MoT-Q4_0.gguf",
+    fallback_urls: &[],
+    page: SENSENOVA_PAGE,
+    size: 12_281_421_216,
+    sha256: "135ccdde87ebf92f76a6f7a17d604f91df6ba15718f1dd847e0dbb766e8ad28b",
+    dest: "models/sensenova/SenseNova-U1.6-8B-MoT-Q4_0.gguf",
+    provides: &[],
+    engine_tag: None,
+};
+
+/// SenseNova's 8-step LoRA for U1.6 (the Python-runtime file: its names are the GGUF's): 8 steps
+/// without CFG instead of 50 at CFG 4. Downloaded with the model and added to the LoRA library on
+/// (`SENSENOVA_8STEP_STEPS`), as Omni's Turbo LoRA.
+pub const SENSENOVA_8STEP_LORA: Download = Download {
+    id: "sensenova_u16_8step_lora",
+    label: "SenseNova U1.6 8-step LoRA",
+    kind: FileKind::Model,
+    url: "https://huggingface.co/sensenova/SenseNova-U1.6-8B-MoT-LoRAs/resolve/2b75cdcdc11f7dc5f78058c47c3725ccebe77936/SenseNova-U1.6-8B-MoT-LoRA-8step-v1.0.safetensors",
+    fallback_urls: &[],
+    page: SENSENOVA_8STEP_PAGE,
+    size: 814_867_060,
+    sha256: "b93018ce4e9fb45388eb5117009f1c33031d6de8ddc254b00e60ba5ed74f2eb9",
+    dest: "models/sensenova/SenseNova-U1.6-8B-MoT-LoRA-8step-v1.0.safetensors",
+    provides: &[],
+    engine_tag: None,
+};
+
+pub const SENSENOVA_8STEP_PAGE: &str = "https://huggingface.co/sensenova/SenseNova-U1.6-8B-MoT-LoRAs";
+/// The 8-step LoRA's settings (its model card): 8 steps, CFG 1, strength 1.
+pub const SENSENOVA_8STEP_STEPS: u32 = 8;
+
+/// SenseNova's image model for a hardware preset: Q8_0 for the 32 GB preset, Q6_K for 24 GB (20.7 GB
+/// of Q8_0 leave too little of a 24 GB card for ~4 MP of pixels), else Q4_0 (12.3 GB).
+pub fn sensenova_files(p: &Preset) -> Download {
+    if p.min_vram_mib >= 28 * 1024 {
+        SENSENOVA_Q8_0
+    } else if p.min_vram_mib >= 20 * 1024 {
+        SENSENOVA_Q6_K
+    } else {
+        SENSENOVA_Q4_0
+    }
+}
+
+/// The SenseNova files the catalog knows (found by file name in [`profile_model_downloads`]).
+pub const SENSENOVA_DOWNLOADS: &[Download] = &[SENSENOVA_Q4_0, SENSENOVA_Q6_K, SENSENOVA_Q8_0];
+
+// ---------------------------------------------------------------------------------------
 // FLUX.3 Image Klein (fork): sd.cpp's docs/flux3.md, pinned from the Hugging Face API on
 // 2026-10-28. FLUX Kommunity License (non-commercial; commercial outputs for qualifying users).
 // Its text encoder is Krea 2's Qwen3-VL 4B file and its VAE MOSS-Image's FLUX.2 file (the same
@@ -1261,7 +1352,7 @@ pub fn downloads_for(p: &Preset, backend: GpuBackend, sdcpp_dir: &Path) -> Vec<D
 pub fn profile_model_downloads(profile: &crate::config::ModelProfile) -> Vec<Download> {
     let qwen = [TURBO_Q4_K_M, TURBO_Q4_K, TURBO_F16, VAE, VAE_ORIGINAL, TEXT_ENCODER_Q4_K_M, TEXT_ENCODER_Q8_0, VISION_PROJECTOR];
     let official: Vec<Download> =
-        qwen.into_iter().chain(KREA2_DOWNLOADS.iter().copied()).chain(MOSS_DOWNLOADS.iter().copied()).chain(FLUX3_DOWNLOADS.iter().copied()).chain(FIBO2_DOWNLOADS.iter().copied()).chain(OMNI_DOWNLOADS.iter().copied()).chain(JUGGERNAUT_DOWNLOADS.iter().copied()).collect();
+        qwen.into_iter().chain(KREA2_DOWNLOADS.iter().copied()).chain(MOSS_DOWNLOADS.iter().copied()).chain(FLUX3_DOWNLOADS.iter().copied()).chain(FIBO2_DOWNLOADS.iter().copied()).chain(OMNI_DOWNLOADS.iter().copied()).chain(JUGGERNAUT_DOWNLOADS.iter().copied()).chain(SENSENOVA_DOWNLOADS.iter().copied()).collect();
     profile
         .files()
         .into_iter()
@@ -1286,6 +1377,10 @@ pub fn downloads_for_profile(profile: &crate::config::ModelProfile, backend: Gpu
     // Fork: Omni's Turbo LoRA comes with it (set up in the LoRA library when the install is done).
     if profile.model == crate::config::QWEN_OMNI {
         v.push(OMNI_TURBO_LORA);
+    }
+    // Fork: so does SenseNova's 8-step LoRA.
+    if profile.model == crate::config::SENSENOVA_U16 {
+        v.push(SENSENOVA_8STEP_LORA);
     }
     v
 }

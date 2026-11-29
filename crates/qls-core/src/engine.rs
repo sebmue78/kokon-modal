@@ -373,28 +373,32 @@ impl Engine {
         Ok(entry)
     }
 
-    /// Fork: puts Omni's Turbo LoRA (`catalog::OMNI_TURBO_LORA`) in the LoRA library, on by default
-    /// with its 8 steps at CFG 1, once Omni is the model in use and the file is there. Does nothing
-    /// when it is already there (the user's settings for it stay) or for another model. Blocking.
+    /// Fork: puts the speed LoRA that comes with the model in use in the LoRA library, on by default
+    /// with its steps at CFG 1, once the file is there: Omni's Turbo LoRA (`catalog::OMNI_TURBO_LORA`,
+    /// 8 steps) and SenseNova's 8-step LoRA (`catalog::SENSENOVA_8STEP_LORA`). Does nothing when it is
+    /// already there (the user's settings for it stay) or for another model. Blocking.
     pub fn setup_omni_turbo(&self) -> AppResult<Option<LoraEntry>> {
-        use crate::catalog::{OMNI_TURBO_LORA, OMNI_TURBO_PAGE, OMNI_TURBO_STEPS};
+        use crate::catalog::{OMNI_TURBO_LORA, OMNI_TURBO_PAGE, OMNI_TURBO_STEPS, SENSENOVA_8STEP_LORA, SENSENOVA_8STEP_PAGE, SENSENOVA_8STEP_STEPS};
         let cfg = self.config();
-        let src = OMNI_TURBO_LORA.path(&cfg.sdcpp_dir);
-        if cfg.profile().model != crate::config::QWEN_OMNI || !OMNI_TURBO_LORA.is_present(&cfg.sdcpp_dir) {
-            return Ok(None);
-        }
-        if cfg.loras.iter().any(|l| l.source == src && l.model_or_qwen() == crate::config::QWEN_OMNI) {
+        let model = cfg.profile().model.clone();
+        let (file, name, steps, page) = match model.as_str() {
+            crate::config::QWEN_OMNI => (OMNI_TURBO_LORA, "Omni Turbo (8 steps)", OMNI_TURBO_STEPS, OMNI_TURBO_PAGE),
+            crate::config::SENSENOVA_U16 => (SENSENOVA_8STEP_LORA, "SenseNova 8 steps", SENSENOVA_8STEP_STEPS, SENSENOVA_8STEP_PAGE),
+            _ => return Ok(None),
+        };
+        let src = file.path(&cfg.sdcpp_dir);
+        if !file.is_present(&cfg.sdcpp_dir) || cfg.loras.iter().any(|l| l.source == src && l.model_or_qwen() == model) {
             return Ok(None);
         }
         let entry = self.add_lora(&src)?;
         let patch = LoraPatch {
-            name: Some("Omni Turbo (8 steps)".into()),
+            name: Some(name.into()),
             weight: Some(1.0),
             trigger_words: None,
             on_by_default: Some(true),
-            steps: Some(OMNI_TURBO_STEPS),
+            steps: Some(steps),
             cfg_scale: Some(1.0),
-            link: Some(OMNI_TURBO_PAGE.into()),
+            link: Some(page.into()),
         };
         self.update_lora(&entry.id, patch).map(Some)
     }

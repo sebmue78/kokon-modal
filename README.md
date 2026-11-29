@@ -53,12 +53,15 @@ are downloaded the first time you choose them (the app asks first, then shows th
 | **Krea 2 Turbo** (Krea, 12.9B) | New images from text, up to 2K; brushed changes and Expand as plain inpainting | 8 | yes | Krea 2 Community License |
 | **MOSS-Image SFT** (OpenMOSS, 5B) | New images from text, with CFG and negative prompts; brushed changes and Expand | 20 | yes, written by another installed model (see below) | Apache-2.0 |
 | **Juggernaut Moss Turbo** (KandooAI, MOSS-Image fine-tune) | Photographic new images and film stills from text, about 2 MP; brushed changes and Expand | 6 | yes, with instructions from KandooAI's prompting guide, written by another installed model | Apache-2.0 |
+| **SenseNova U1.6** (SenseNova, 8B MoT) | Stylish portraits, posters and illustrations from text at about 4 MP, drawn directly in pixels; text to image only. Its 8-step LoRA comes with it, switched on | 8 with its LoRA, else 50 at CFG 4 | yes, with instructions from SenseNova's prompt guide, written by another installed model | Apache-2.0 |
 
 Download sizes on a 24 GB card (smaller files are picked for smaller cards): Qwen-Image about
 12 GB, FLUX.3 about 12 GB, Fibo 2.0 Dev or Edit Turbo about 16 GB each, Krea 2 about 18 GB,
 MOSS-Image about 12 GB, Juggernaut Moss Turbo 5.7 GB after MOSS-Image (it uses MOSS-Image's text
 encoder, tokenizer and decoder; 3.3 GB on cards under 14 GB), Qwen-Image 2.1 Uncensored Omni about 8.4 GB after Qwen-Image 2.1 (it uses
-Qwen's text encoder and decoder; 5.1 GB on cards under 14 GB). On a Mac, Kokon's Mac engine runs Omni
+Qwen's text encoder and decoder; 5.1 GB on cards under 14 GB), SenseNova U1.6 17.4 GB (one file holds the
+whole model, no text encoder or decoder of its own: the 6-bit GGUF with its 8-step LoRA; 8-bit, 21.5 GB, on
+32 GB cards; 4-bit, 13.1 GB, under 24 GB). On a Mac, Kokon's Mac engine runs Omni
 with its Turbo LoRA; without it (CFG 5) a job runs on the standard engine. FLUX.3, Fibo 2.0 and Krea 2 share their text encoder (Qwen3-VL 4B), and
 FLUX.3, Fibo 2.0 and MOSS-Image their decoder (the FLUX.2 VAE): a shared file is downloaded once,
 so the second of them is much smaller (Fibo 2.0 after FLUX.3: about 10 GB). Every file is pinned by URL, size and SHA-256 and checked after
@@ -66,10 +69,12 @@ download.
 
 The image sizes of the quality presets follow the model: Qwen-Image 2.1 and Krea 2 go up to 2K,
 FLUX.3, Fibo 2.0 and MOSS-Image to 1.5K for now (not measured yet on real hardware). Juggernaut Moss
-Turbo starts at about 1.6 MP: its author advises 1.5 to 2.4 MP and never 1 MP.
+Turbo starts at about 1.6 MP: its author advises 1.5 to 2.4 MP and never 1 MP. SenseNova U1.6 stays near
+its ~4 MP training sizes (1536² to 2048²); the engine runs only its text-to-image path, so edits,
+brushed changes and Expand are not offered for it.
 
 MOSS-Image and Juggernaut Moss encode prompts with Qwen3.5 9B, which the engine cannot use to write
-text. Prompt+ for them is written by another installed model with a Qwen3-VL text encoder
+text, and the engine does not run SenseNova's own text side. Prompt+ for them is written by another installed model with a Qwen3-VL text encoder
 (Qwen-Image 2.1 first): the engine loads only that text encoder, writes the prompt with the instructions
 of the model in use, then loads the model in use. That adds a model load before the image.
 
@@ -84,6 +89,7 @@ written from their makers' prompting guides:
 | Krea 2 Turbo | new images | Krea's [prompting guide and expansion prompt](https://github.com/krea-ai/krea-2/blob/main/docs/prompting.md) |
 | Fibo 2.0 Dev and Edit Turbo | new images, as Bria's structured JSON caption | Bria's [prompt-to-JSON instructions](https://huggingface.co/briaai/FIBO-gemini-prompt-to-JSON) |
 | MOSS-Image SFT | new images | OpenMOSS's [user guide](https://github.com/OpenMOSS/MOSS-Image/blob/master/USERGUIDE.md) and prompt-enhancer skill |
+| SenseNova U1.6 | new images | SenseNova's [Image PE instructions](https://github.com/OpenSenseNova/SenseNova-U1/blob/main/src/sensenova_u1_5/image_pe.py) and [U1.6 model card](https://huggingface.co/sensenova/SenseNova-U1.6-8B-MoT), as a shorter English paragraph |
 
 Qwen-Image 2.1 keeps Kokon's general instructions: they were written and A/B-tested for it and already
 follow Qwen's own [prompt rewriter](https://github.com/QwenLM/Qwen-Image-2.1/tree/main/prompt_rewrite)

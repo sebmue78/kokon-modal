@@ -473,9 +473,9 @@ async fn install_start(State(s): St, Json(b): Json<InstallBody>) -> ApiResult<Js
         if let Err(e) = engine.set_config(c) {
             tracing::error!("could not save the installed preset: {}", e.message);
         }
-        // Fork: Omni's Turbo LoRA, downloaded with it, goes into the LoRA library.
+        // Fork: the speed LoRA downloaded with the model (Omni, SenseNova) goes into the LoRA library.
         if let Err(e) = engine.setup_omni_turbo() {
-            tracing::error!("could not add Omni's Turbo LoRA: {}", e.message);
+            tracing::error!("could not add the speed LoRA: {}", e.message);
         }
         // The engine can name its devices only now that it is installed.
         if let Some(i) = card {
@@ -669,7 +669,7 @@ async fn enhancer_defaults() -> Json<Value> {
     // general ones of each kind (Settings shows what a model uses without its own).
     use qls_core::config::*;
     let mut models = serde_json::Map::new();
-    for m in [QWEN_IMAGE_21, QWEN_OMNI, FLUX3_KLEIN, KREA2_TURBO, FIBO2_DEV, FIBO2_EDIT, MOSS_IMAGE_SFT, JUGGERNAUT_MOSS_TURBO] {
+    for m in [QWEN_IMAGE_21, QWEN_OMNI, FLUX3_KLEIN, KREA2_TURBO, FIBO2_DEV, FIBO2_EDIT, MOSS_IMAGE_SFT, JUGGERNAUT_MOSS_TURBO, SENSENOVA_U16] {
         let kinds: serde_json::Map<String, Value> =
             enhancer::PromptKind::ALL.iter().filter_map(|k| enhancer::model_prompt(m, *k).map(|p| (k.key().to_string(), json!(p)))).collect();
         if !kinds.is_empty() {
@@ -1856,11 +1856,11 @@ async fn models_use(State(s): St, Json(b): Json<UseBody>) -> ApiResult<Json<Valu
         other => return Err(AppError::invalid(format!("Unknown profile {other}.")).into()),
     }
     save_and_restart(&s, cfg).await?;
-    // Fork: Omni's Turbo LoRA, when its files were downloaded before (checks and copies it once).
+    // Fork: the model's speed LoRA (Omni, SenseNova), when its files were downloaded before (checks and copies it once).
     let e = s.engine.clone();
     match tokio::task::spawn_blocking(move || e.setup_omni_turbo()).await {
-        Ok(Err(e)) => tracing::error!("could not add Omni's Turbo LoRA: {}", e.message),
-        Ok(Ok(Some(l))) => tracing::info!("added Omni's Turbo LoRA as {}", l.id),
+        Ok(Err(e)) => tracing::error!("could not add the speed LoRA: {}", e.message),
+        Ok(Ok(Some(l))) => tracing::info!("added the speed LoRA as {}", l.id),
         _ => {}
     }
     models_status(State(s)).await

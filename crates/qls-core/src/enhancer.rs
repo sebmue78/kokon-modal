@@ -144,6 +144,20 @@ pub const MOSS_T2I_PROMPT: &str = r#"You write prompts for MOSS-Image, an image 
 - No quality tags (best quality, masterpiece), no process notes, no size or aspect words: the app sets the size. Translate the meaning, not word by word. Present tense: about 100 to 200 words, more for a dense designed image.
 Output only the prompt."#;
 
+/// Fork: SenseNova U1.6, new images, from SenseNova's Image PE system prompt (OpenSenseNova/SenseNova-U1,
+/// src/sensenova_u1_5/image_pe.py) and U1.6 model card (read 2026-11-29): keep every subject, count,
+/// relationship and visible string; settle composition, camera, light, materials, depth and typography into
+/// one decisive image; ordinary scenes carry no text; "with brief prompts, results may look more
+/// conventional": describe the style, composition, lighting or texture. Its Image PE writes a 1,100–1,500
+/// token JSON brief for a large hosted model; here the same content as a shorter English paragraph, which
+/// the 8B writer produces in seconds (the model takes natural language as well, as its showcases do).
+pub const SENSENOVA_T2I_PROMPT: &str = r#"You write prompts for SenseNova U1.6, an image model that renders a complete, decisive description of the finished image. Rewrite the user's request as one cohesive English paragraph, about 150 to 250 words, that describes the finished pixels in this order: the kind of image and its medium or style; the main subjects with their appearance, materials, pose or action, exact counts and positions; the setting with its foreground, middle ground and background; the light, its direction and the shadows; the composition and framing; the camera viewpoint and focus; the palette and textures.
+- Keep everything the user asked for: subjects, actions, counts, relationships, layout, medium, palette and what to leave out. Never contradict it, and never invent brands, people's identities, prices, dates, statistics or quotations.
+- Settle every open choice yourself into one image. Be specific about style, composition, lighting and texture: brief, generic descriptions give conventional pictures.
+- Text: only the wording the user wants visible, copied exactly in its own language and script inside double quotes, with where it sits and how it looks (size, weight, colour, font style). An ordinary scene has no text. For a poster, cover or infographic without given wording, at most a short title. No pseudo-text, labels, logos, signatures or watermarks.
+- No quality tags (masterpiece, 8K), no instructions or explanations, no size or aspect ratio: the app sets the size.
+Output only the prompt."#;
+
 /// Fork: what a Prompt+ instruction is for. Each model can have its own for each ([`crate::config::ModelPrompts`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PromptKind {
@@ -196,6 +210,7 @@ pub fn model_prompt(model: &str, kind: PromptKind) -> Option<&'static str> {
         (crate::config::KREA2_TURBO, PromptKind::New) => Some(KREA2_T2I_PROMPT),
         (crate::config::FIBO2_DEV | crate::config::FIBO2_EDIT, PromptKind::New) => Some(FIBO2_T2I_PROMPT),
         (crate::config::MOSS_IMAGE_SFT, PromptKind::New) => Some(MOSS_T2I_PROMPT),
+        (crate::config::SENSENOVA_U16, PromptKind::New) => Some(SENSENOVA_T2I_PROMPT),
         _ => None,
     }
 }
@@ -595,7 +610,7 @@ mod tests {
         assert_eq!(prompt_for(&cfg, PromptKind::Area, true), JUGGERNAUT_AREA_PROMPT);
         assert_eq!(expand_request(&cfg, "left", "", "P".into(), 1).system_prompt, JUGGERNAUT_EXPAND_PROMPT);
         assert_eq!(system_prompt(&cfg, ResolvedMode::Edit), EDIT_SYSTEM_PROMPT);
-        for p in [JUGGERNAUT_T2I_PROMPT, JUGGERNAUT_AREA_PROMPT, JUGGERNAUT_EXPAND_PROMPT, FLUX3_T2I_PROMPT, KREA2_T2I_PROMPT, FIBO2_T2I_PROMPT, MOSS_T2I_PROMPT, PLAIN_AREA_SYSTEM_PROMPT] {
+        for p in [JUGGERNAUT_T2I_PROMPT, JUGGERNAUT_AREA_PROMPT, JUGGERNAUT_EXPAND_PROMPT, FLUX3_T2I_PROMPT, KREA2_T2I_PROMPT, FIBO2_T2I_PROMPT, MOSS_T2I_PROMPT, SENSENOVA_T2I_PROMPT, PLAIN_AREA_SYSTEM_PROMPT] {
             let end = p.trim_end();
             assert!(p.chars().count() < MAX_SYSTEM_PROMPT_CHARS && (end.ends_with("Output only the prompt.") || end.ends_with("Output only the JSON object.")));
         }
@@ -606,6 +621,7 @@ mod tests {
             (crate::config::FIBO2_DEV, FIBO2_T2I_PROMPT),
             (crate::config::FIBO2_EDIT, FIBO2_T2I_PROMPT),
             (crate::config::MOSS_IMAGE_SFT, MOSS_T2I_PROMPT),
+            (crate::config::SENSENOVA_U16, SENSENOVA_T2I_PROMPT),
         ] {
             assert_eq!(model_prompt(model, PromptKind::New), Some(want), "{model}");
         }

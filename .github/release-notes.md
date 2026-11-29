@@ -1,37 +1,19 @@
-- **Prompt+ instructions per model and per kind of text.** Settings → General → Prompt+ → "Instructions
-  per model" now has a second choice, "For", with five kinds of text:
-  - new images;
-  - edits;
-  - new images from references;
-  - painted areas;
-  - Expand.
-
-  Each model only lists the kinds it can do. Instructions you saved for a model in 0.12.1036 stay as its
-  instructions for new images.
-- **Built-in instructions from the models' own prompting guides.** Models with built-in instructions use
-  them instead of the general ones, including any general instructions you wrote in Settings. You can
-  still replace them per model.
-  - **Juggernaut Moss Turbo:** new instructions for painted areas and Expand, written from KandooAI's
-    guide:
-    - a painted area gets a short caption of what the area shows after the change;
-    - Expand gets one caption of the whole wider picture.
-  - **FLUX.3 Image Klein** (Black Forest Labs' guides):
-    - framing first, then the subject with its action, the background, the light, and a short closing
-      style line;
-    - plain surfaces are described as plain, because the model has no negative prompt;
-    - each text in quotes, with its size, weight and place.
-  - **Krea 2 Turbo** (Krea's own expansion prompt and guide): one cohesive, faithful paragraph that
-    names the medium early.
-  - **Fibo 2.0** (Bria's own prompt-to-JSON instructions): Prompt+ writes the structured JSON caption
-    Fibo was trained on. With a layout, the boxes go into its summary.
-  - **MOSS-Image** (OpenMOSS's guide): an English caption that gives visible text exactly, with its
-    layout and line breaks.
-  - **Qwen-Image 2.1** keeps Kokon's general instructions. They were tested for it and already follow
-    Qwen's own prompt rewriter.
-- **Prompt+ for painted areas and Expand on MOSS-Image and Juggernaut Moss.** These models cannot
-  write text themselves, so Kokon borrows the text encoder of another installed model (Qwen-Image 2.1
-  first). That model looks at the painted area or the wider picture and writes the text, then the
-  image is made with the model in use.
-- **Changed for Krea 2 Turbo:** Prompt+ on a painted area now keeps your words and says so in the
-  notes, because the model cannot see the area. Before, it wrote an editing instruction, which these
-  models do not use.
+- **New model: SenseNova U1.6** (SenseNova, 8B MoT, Apache-2.0: commercial use allowed). Choose it in the
+  model menu at the top; it downloads the first time.
+  - Stylish portraits, posters and illustrations from text at about 4 MP (2048×2048), drawn directly in
+    pixels. One file holds the whole model: no text encoder or decoder of its own.
+  - Its 8-step LoRA comes with it and is switched on: 8 steps without CFG. Turned off, the model runs
+    50 steps at CFG 4.
+  - The file follows your card: 6-bit (16.6 GB) on 24 GB cards, 8-bit (20.7 GB) on 32 GB cards, 4-bit
+    (12.3 GB) below 24 GB. What doesn't fit on the card is kept in system memory.
+  - Text to image only: Kokon's engine runs no edits for it, so edits, brushed changes and Expand are
+    not offered.
+  - Prompt+ has its own instructions, written from SenseNova's prompt guide: one paragraph that settles
+    style, composition, light and texture, with visible text in quotes. Another installed model
+    (Qwen-Image 2.1 first) writes the prompt, which adds a model load.
+- **Fix: the engine no longer fails to start when the second GPU set in Settings isn't there.** On a
+  computer with one graphics card, a second GPU saved earlier (for example "cuda2" from a computer with
+  more cards) stopped sd-server with "backend 'cuda2' was not found", for every model. Settings hides
+  the second GPU choice when there is only one card, so it could not be turned off there. Kokon now
+  checks the engine's list of cards before it starts and leaves out a second GPU that isn't on the
+  list. The setting itself is kept, so it works again once that card is back.

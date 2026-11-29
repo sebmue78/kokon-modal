@@ -44,3 +44,5 @@ mod moss_tests;
 mod flux3_tests;
 #[cfg(test)]
 mod fibo2_tests;
+#[cfg(test)]
+mod sensenova_tests;

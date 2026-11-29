@@ -100,8 +100,16 @@ pub const FIBO2_EDIT: &str = "fibo-2.0-edit-turbo";
 /// Profile ids of the Fibo 2.0 files from the catalog (always listed, downloaded on demand).
 pub const FIBO2_DEV_PROFILE_ID: &str = "fibo-2.0-dev";
 pub const FIBO2_EDIT_PROFILE_ID: &str = "fibo-2.0-edit-turbo";
+/// Fork: SenseNova U1.6 8B MoT (sensenova/SenseNova-U1.6-8B-MoT, Apache-2.0): one model that
+/// understands and makes images, diffusing directly in RGB pixels, so it needs no separate text
+/// encoder or VAE (one GGUF holds everything; `ModelProfile::all_in_one`). stable-diffusion.cpp runs
+/// its text-to-image path (docs/sensenova_u1.md); edits are not implemented there. 50 steps at CFG 4
+/// on its own; SenseNova's 8-step LoRA (`catalog::SENSENOVA_8STEP_LORA`, set up with the model) makes
+/// it 8 steps without CFG.
+pub const SENSENOVA_U16: &str = "sensenova-u1.6";
+pub const SENSENOVA_PROFILE_ID: &str = "sensenova-u1.6";
 /// Models from the catalog besides Qwen-Image 2.1, in the order Settings lists them.
-pub const EXTRA_CATALOG_PROFILES: &[&str] = &[QWEN_F16_PROFILE_ID, OMNI_PROFILE_ID, FLUX3_PROFILE_ID, FIBO2_DEV_PROFILE_ID, FIBO2_EDIT_PROFILE_ID, KREA2_PROFILE_ID, MOSS_PROFILE_ID, JUGGERNAUT_PROFILE_ID];
+pub const EXTRA_CATALOG_PROFILES: &[&str] = &[QWEN_F16_PROFILE_ID, OMNI_PROFILE_ID, FLUX3_PROFILE_ID, FIBO2_DEV_PROFILE_ID, FIBO2_EDIT_PROFILE_ID, KREA2_PROFILE_ID, MOSS_PROFILE_ID, JUGGERNAUT_PROFILE_ID, SENSENOVA_PROFILE_ID];
 
 /// Where the text encoder's weights live. Compute always runs on the selected GPU except
 /// for `Cpu`, which also computes on the CPU (slow for image editing, measured ~35×).
@@ -344,6 +352,34 @@ impl RecommendedSettings {
         }
     }
 
+    /// Fork: SenseNova U1.6 (sd.cpp's docs/sensenova_u1.md, SenseNova's inference script and Image PE
+    /// guide): 50 Euler steps at CFG 4 with flow shift 3 (the server's default for it), sizes a
+    /// multiple of 32. Trained on ~4 MP buckets (2048x2048, 2496x1664, 2720x1536): "lower resolutions
+    /// are outside the training buckets", so the tiers stay near them. Its 8-step LoRA brings 8 steps
+    /// without CFG (`lora::sampling`). Text to image only.
+    pub fn sensenova_u16() -> Self {
+        Self {
+            sampler: "euler".into(),
+            area_fast: 1536 * 1536,
+            area_balanced: 1792 * 1792,
+            area_quality: 2048 * 2048,
+            align: 32,
+            max_side: 2720,
+            max_references: 0,
+            steps: 50,
+            turbo_sigmas: false,
+            no_terminal_shift: false,
+            simple_flow_shift: 0.0,
+            reference_edits: false,
+            qwen_prompts: false,
+            prompt_vision: false,
+            text_to_image: true,
+            underscore_image_tags: false,
+            cfg_scale: 4.0,
+            layout: crate::layout::LayoutStyle::Words,
+        }
+    }
+
     /// Fibo 2.0 Dev (sd.cpp's docs/fibo2.md and its server recipe fibo2-dev): 20 steps at CFG 5,
     /// Euler, sizes a multiple of 16, about 1 MP (its reference preset sizes inputs to ~1 MP); the
     /// larger tiers are not measured yet. References are seen by its text encoder too.
@@ -448,6 +484,12 @@ impl ProfileCapabilities {
     /// MOSS-Image: the same as Krea 2 (text to image, masked inpainting and Expand).
     pub fn moss_image() -> Self {
         Self::krea2_turbo()
+    }
+
+    /// Fork: SenseNova U1.6: text to image only. The engine implements no edits for it, and masked
+    /// inpainting is not tested on its pixel-space model yet.
+    pub fn text_to_image_only() -> Self {
+        Self { text_to_image: true, edit: false, multi_reference: false, inpaint: false, outpaint: false, alpha: false }
     }
 }
 
@@ -586,6 +628,34 @@ impl ModelProfile {
         }
     }
 
+    /// Fork: SenseNova U1.6 for a hardware preset (`catalog::sensenova_files`): SenseNova's own GGUF,
+    /// which holds the whole model (no text encoder, VAE or vision projector of its own).
+    pub fn sensenova_u16(sdcpp_dir: &Path, preset: &crate::catalog::Preset) -> Self {
+        let diffusion = crate::catalog::sensenova_files(preset);
+        let quant = diffusion.dest.rsplit('-').next().unwrap_or("").trim_end_matches(".gguf");
+        Self {
+            id: SENSENOVA_PROFILE_ID.into(),
+            display_name: format!("SenseNova U1.6 {quant} (text to image)"),
+            model: SENSENOVA_U16.into(),
+            source: ProfileSource::Official,
+            scan_dir: None,
+            diffusion_model: diffusion.path(sdcpp_dir),
+            vae: PathBuf::new(),
+            text_encoder: PathBuf::new(),
+            vision_projector: None,
+            tokenizer: None,
+            backend_args: vec![],
+            recommended_settings: RecommendedSettings::sensenova_u16(),
+            capabilities: ProfileCapabilities::text_to_image_only(),
+        }
+    }
+
+    /// Fork: one file holds the whole model (SenseNova U1.6): no separate VAE or text encoder, so
+    /// none is passed to the engine (empty paths).
+    pub fn all_in_one(&self) -> bool {
+        self.vae.as_os_str().is_empty() && self.text_encoder.as_os_str().is_empty()
+    }
+
     /// Fork: Qwen-Image 2.1 Turbo in full 16-bit precision, whatever the card: the F16 image model
     /// (14.2 GB) and the 8-bit text encoder, with the official VAE and vision projector (shared with
     /// the 4-bit files, so only the image model and the text encoder are downloaded again).
@@ -694,15 +764,17 @@ impl ModelProfile {
             KREA2_PROFILE_ID => Some(Self::krea2(sdcpp_dir, preset)),
             MOSS_PROFILE_ID => Some(Self::moss(sdcpp_dir, preset)),
             JUGGERNAUT_PROFILE_ID => Some(Self::juggernaut_moss_turbo(sdcpp_dir, preset)),
+            SENSENOVA_PROFILE_ID => Some(Self::sensenova_u16(sdcpp_dir, preset)),
             _ => None,
         }
     }
 
     /// Fork: the engine can write Prompt+ prompts with this model's text encoder (Qwen3-VL: every model
-    /// but MOSS-Image and Juggernaut Moss, whose Qwen3.5 it cannot run as a writer). Prompt+ for the
-    /// others borrows another installed model's ([`AppConfig::prompt_writer`]).
+    /// but MOSS-Image and Juggernaut Moss, whose Qwen3.5 it cannot run as a writer, and SenseNova, whose
+    /// text side the engine does not run). Prompt+ for the others borrows another installed model's
+    /// ([`AppConfig::prompt_writer`]).
     pub fn writes_prompts(&self) -> bool {
-        !matches!(self.model.as_str(), MOSS_IMAGE_SFT | JUGGERNAUT_MOSS_TURBO)
+        !matches!(self.model.as_str(), MOSS_IMAGE_SFT | JUGGERNAUT_MOSS_TURBO | SENSENOVA_U16)
     }
 
     /// Fork: every file this profile needs is there.
@@ -723,11 +795,14 @@ impl ModelProfile {
 
     /// (label, path, required) for every model file.
     pub fn files(&self) -> Vec<(&'static str, &Path, bool)> {
-        let mut v = vec![
-            ("Diffusion model", self.diffusion_model.as_path(), true),
-            ("VAE", self.vae.as_path(), true),
-            ("Text encoder (Qwen3-VL)", self.text_encoder.as_path(), true),
-        ];
+        let mut v = vec![("Diffusion model", self.diffusion_model.as_path(), true)];
+        // Fork: an all-in-one model (SenseNova) has neither.
+        if !self.vae.as_os_str().is_empty() {
+            v.push(("VAE", self.vae.as_path(), true));
+        }
+        if !self.text_encoder.as_os_str().is_empty() {
+            v.push(("Text encoder (Qwen3-VL)", self.text_encoder.as_path(), true));
+        }
         if let Some(p) = &self.vision_projector {
             v.push(("Vision projector (mmproj)", p.as_path(), true));
         }
@@ -998,6 +1073,7 @@ pub fn model_name(model: &str) -> String {
         KREA2_TURBO => "Krea 2 Turbo".into(),
         MOSS_IMAGE_SFT => "MOSS-Image".into(),
         JUGGERNAUT_MOSS_TURBO => "Juggernaut Moss Turbo".into(),
+        SENSENOVA_U16 => "SenseNova U1.6".into(),
         QWEN_IMAGE_21 | "" => "Qwen-Image 2.1".into(),
         QWEN_OMNI => "Qwen-Image 2.1 Uncensored Omni".into(),
         other => other.into(),
@@ -1395,7 +1471,7 @@ impl AppConfig {
     pub fn relocate_paths(&mut self, old: &Path, new: &Path) {
         relocate(&mut self.sdcpp_dir, old, new);
         for p in &mut self.profiles {
-            for f in [&mut p.diffusion_model, &mut p.vae, &mut p.text_encoder] {
+            for f in [&mut p.diffusion_model, &mut p.vae, &mut p.text_encoder].into_iter().filter(|f| !f.as_os_str().is_empty()) {
                 relocate(f, old, new);
             }
             for v in [p.vision_projector.as_mut(), p.tokenizer.as_mut()].into_iter().flatten() {

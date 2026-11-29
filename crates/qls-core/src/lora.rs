@@ -313,7 +313,7 @@ pub fn prepare(src: &Path, dest: &Path) -> AppResult<()> {
     let result = if alpha.is_none() && !st.tensors.iter().any(|t| fused(&t.name)) {
         std::fs::copy(src, &tmp).map(|_| ()).map_err(|e| AppError::io("copy the LoRA to", &tmp, e))
     } else {
-        rewrite(src, &st, &tmp, alpha, &fused)
+        rewrite(src, &st, &tmp, alpha, &fused, &|n| n.to_string())
     };
     if let Err(e) = result {
         let _ = std::fs::remove_file(&tmp);
@@ -322,7 +322,7 @@ pub fn prepare(src: &Path, dest: &Path) -> AppResult<()> {
     std::fs::rename(&tmp, dest).map_err(|e| AppError::io("save the LoRA as", dest, e))
 }
 
-fn rewrite(src: &Path, st: &StFile, tmp: &Path, alpha: Option<f32>, fused: &dyn Fn(&str) -> bool) -> AppResult<()> {
+fn rewrite(src: &Path, st: &StFile, tmp: &Path, alpha: Option<f32>, fused: &dyn Fn(&str) -> bool, rename: &dyn Fn(&str) -> String) -> AppResult<()> {
     // Output rows of each fused module (its up matrix), to split a DoRA magnitude the same way.
     let up_rows: HashMap<&str, u64> = st
         .tensors
@@ -366,7 +366,7 @@ fn rewrite(src: &Path, st: &StFile, tmp: &Path, alpha: Option<f32>, fused: &dyn 
     }
     let mut off = 0u64;
     for p in &pieces {
-        head.insert(p.name.clone(), serde_json::json!({ "dtype": p.dtype, "shape": p.shape, "data_offsets": [off, off + p.len] }));
+        head.insert(rename(&p.name), serde_json::json!({ "dtype": p.dtype, "shape": p.shape, "data_offsets": [off, off + p.len] }));
         off += p.len;
     }
     let mut hj = serde_json::to_vec(&head).map_err(AppError::internal)?;
@@ -387,6 +387,28 @@ fn rewrite(src: &Path, st: &StFile, tmp: &Path, alpha: Option<f32>, fused: &dyn 
         }
     }
     out.into_inner().map_err(|e| io(e.into_error()))?.sync_all().map_err(io)
+}
+
+/// Fork: a SenseNova LoRA in its Python runtime's names (`language_model.model.layers.N...`, the GGUF's
+/// names) gets the `diffusion_model.` prefix: the engine maps that onto the image model's tensors, while
+/// bare names match nothing (it renames no SenseNova LoRA layout itself, commit 1814814). Names that
+/// already carry a prefix are kept.
+pub fn sensenova_lora_name(name: &str) -> String {
+    if name.starts_with("diffusion_model.") || name.starts_with("model.diffusion_model.") || name == "__metadata__" {
+        name.to_string()
+    } else {
+        format!("diffusion_model.{name}")
+    }
+}
+
+fn prepare_sensenova(src: &Path, dest: &Path) -> AppResult<()> {
+    let st = read_header(src)?;
+    let tmp = dest.with_extension("safetensors.part");
+    if let Err(e) = rewrite(src, &st, &tmp, None, &|_| false, &sensenova_lora_name) {
+        let _ = std::fs::remove_file(&tmp);
+        return Err(e);
+    }
+    std::fs::rename(&tmp, dest).map_err(|e| AppError::io("save the LoRA as", dest, e))
 }
 
 /// A free id (= file stem in the LoRA folder) for a file named `stem`.
@@ -423,6 +445,8 @@ pub fn import(cfg: &AppConfig, src: &Path, existing: Option<&LoraEntry>) -> AppR
     // The fused gate+up split is Qwen-Image 2.1's layout; other models get a plain copy.
     if target.is_qwen() {
         prepare(src, &dest)?;
+    } else if profile.model == crate::config::SENSENOVA_U16 {
+        prepare_sensenova(src, &dest)?;
     } else {
         let tmp = dest.with_extension("safetensors.part");
         std::fs::copy(src, &tmp).map_err(|e| AppError::io("copy the LoRA to", &tmp, e))?;
@@ -602,6 +626,26 @@ mod tests {
         let t = st.tensors.iter().find(|t| t.name == name).unwrap_or_else(|| panic!("{name} missing"));
         let bytes = std::fs::read(path).unwrap();
         (t.shape.clone(), bytes[(st.data_start + t.start) as usize..(st.data_start + t.end) as usize].to_vec())
+    }
+
+    /// Fork: SenseNova's LoRA names get the prefix the engine maps onto the image model; data unchanged.
+    #[test]
+    fn sensenova_loras_get_the_diffusion_model_prefix() {
+        let dir = tempfile::tempdir().unwrap();
+        let (src, dest) = (dir.path().join("a.safetensors"), dir.path().join("b.safetensors"));
+        let up = "language_model.model.layers.0.mlp_mot_gen.down_proj.lora_up.weight";
+        let blobs = write_lora(&src, &[(up, &[8, 4]), ("language_model.model.layers.0.mlp_mot_gen.down_proj.alpha", &[1]), ("diffusion_model.x.lora_down.weight", &[4, 2])], serde_json::json!({ "lora_alpha": "8.0" }));
+        prepare_sensenova(&src, &dest).unwrap();
+        let st = read_header(&dest).unwrap();
+        let mut names: Vec<&str> = st.tensors.iter().map(|t| t.name.as_str()).collect();
+        names.sort();
+        assert_eq!(names, ["diffusion_model.language_model.model.layers.0.mlp_mot_gen.down_proj.alpha", "diffusion_model.language_model.model.layers.0.mlp_mot_gen.down_proj.lora_up.weight", "diffusion_model.x.lora_down.weight"]);
+        assert_eq!(read_tensor(&dest, &format!("diffusion_model.{up}")), (vec![8, 4], blobs[0].clone()));
+        assert_eq!(st.meta.get("lora_alpha").and_then(|v| v.as_str()), Some("8.0"));
+        // Kokon's check strips the prefix again, so it still matches the GGUF's names.
+        let model: HashMap<String, Vec<u64>> = [("language_model.model.layers.0.mlp_mot_gen.down_proj.weight".to_string(), vec![8, 2])].into();
+        let c = check_header(&st, &model, LoraModel { model: crate::config::SENSENOVA_U16, name: "SenseNova U1.6" }).unwrap();
+        assert_eq!((c.modules, c.matched), (2, 1), "{c:?}");
     }
 
     /// The 2.1 Turbo GGUF layout (separate gate_layer / proj), 2 blocks, tiny sizes.
