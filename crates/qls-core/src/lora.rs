@@ -80,22 +80,22 @@ fn module_name(module: &str) -> (&str, bool) {
 
 const FUSED: &str = ".img_mlp.gate_up";
 
-pub(crate) struct StTensor {
-    pub(crate) name: String,
-    pub(crate) dtype: String,
-    pub(crate) shape: Vec<u64>,
-    pub(crate) start: u64,
-    pub(crate) end: u64,
+struct StTensor {
+    name: String,
+    dtype: String,
+    shape: Vec<u64>,
+    start: u64,
+    end: u64,
 }
 
-pub(crate) struct StFile {
-    pub(crate) tensors: Vec<StTensor>,
-    pub(crate) meta: serde_json::Map<String, serde_json::Value>,
-    pub(crate) data_start: u64,
-    pub(crate) len: u64,
+struct StFile {
+    tensors: Vec<StTensor>,
+    meta: serde_json::Map<String, serde_json::Value>,
+    data_start: u64,
+    len: u64,
 }
 
-pub(crate) fn read_header(path: &Path) -> AppResult<StFile> {
+fn read_header(path: &Path) -> AppResult<StFile> {
     let unreadable = |why: &str| AppError::invalid(format!("This file isn't a LoRA Kokon Modal can read ({why}). Choose a .safetensors LoRA file."));
     let mut f = File::open(path).map_err(|e| AppError::io("open", path, e))?;
     let len = f.metadata().map_err(|e| AppError::io("read", path, e))?.len();

@@ -77,9 +77,9 @@ export const CATALOG_MODELS: Record<string, CatalogModel> = {
   "sensenova-u1.6": {
     name: "SenseNova U1.6",
     full: "SenseNova U1.6 8B MoT",
-    hint: "New images from text at about 4 MP in 8 steps (text to image only)",
+    hint: "Stylish portraits, posters and illustrations at about 4 MP; slow (text to image only)",
     about:
-      "SenseNova's 8B model that draws directly in pixels, made for stylish portraits, posters and illustrations at about 4 MP (2048×2048): about 30 s per image on an RTX 3090. One 20.7 GB file holds the whole model; after the download Kokon merges SenseNova's 8-step LoRA into it (once, about a minute), so it runs 8 steps without CFG. LoRAs of your own don't apply to it yet. Describe the style, composition, light and texture, or turn on Prompt+: another installed model (Qwen-Image 2.1 first) writes the prompt, which adds a model load. Text to image only: no edits, brushed changes or Expand yet. Apache-2.0, commercial use allowed.",
+      "SenseNova's 8B model that draws directly in pixels, made for stylish portraits, posters and illustrations at about 4 MP (2048×2048). It runs its full 50 steps with CFG, so it is slow: about 2 minutes per image at Fast and 3.5 minutes at Best on an RTX 3090. One file holds the whole model (12 to 21 GB, chosen for your card). LoRAs don't apply to it yet. Describe the style, composition, light and texture, or turn on Prompt+: another installed model (Qwen-Image 2.1 first) writes the prompt, which adds a model load. Text to image only: no edits, brushed changes or Expand yet. Apache-2.0, commercial use allowed.",
   },
 };
 

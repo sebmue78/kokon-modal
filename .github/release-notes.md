@@ -2,15 +2,17 @@
   model menu at the top; it downloads the first time.
   - Stylish portraits, posters and illustrations from text at about 4 MP (2048×2048), drawn directly in
     pixels. One file holds the whole model: no text encoder or decoder of its own.
-  - Fast: Kokon merges SenseNova's 8-step LoRA into the model after the download (once, about a
-    minute), so it runs 8 steps without CFG: about 30 s at 2048×2048 on an RTX 3090. The engine does not
-    apply LoRAs to this model, so LoRAs of your own don't work with it yet.
-  - One 8-bit file (20.7 GB) on every card: it fits a 24 GB card; smaller cards keep part of it in
-    system memory. The merge briefly needs another 20.7 GB free on the drive.
+  - It runs its full 50 steps with CFG 4, as SenseNova does, so it is slow: on an RTX 3090 about
+    2 minutes per image at Fast (1536×1536) and 3.5 minutes at Best (about 4 MP). Its 8-step LoRA does
+    not work in Kokon's engine yet, and other LoRAs don't apply to it either.
+  - The file follows your card: 8-bit (20.7 GB) from 24 GB, 6-bit (16.6 GB) on 16 GB cards, 4-bit
+    (12.3 GB) below. What doesn't fit on the card is kept in system memory.
   - Text to image only: Kokon's engine runs no edits for it, so edits, brushed changes and Expand are
     not offered.
-  - Prompt+ has its own instructions, written from SenseNova's prompt guide: one paragraph that settles
-    style, composition, light and texture, with visible text in quotes. Another installed model
+  - Prompt+ has its own instructions, written from SenseNova's prompt guide and U1.6 showcase prompts:
+    one paragraph that opens on the format and medium and settles composition, lens, light, colour and
+    texture (real skin, film grain), with visible text in quotes and "No readable text or chart." for
+    ordinary scenes. Another installed model
     (Qwen-Image 2.1 first) writes the prompt, which adds a model load.
 - **Fix: the engine no longer fails to start when the second GPU set in Settings isn't there.** On a
   computer with one graphics card, a second GPU saved earlier (for example "cuda2" from a computer with

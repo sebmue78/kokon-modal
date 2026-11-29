@@ -204,7 +204,7 @@ impl Installer {
                 complete: false,
                 preset: Some(preset.to_string()),
                 sdcpp_dir: Some(dir.display().to_string()),
-                items: downloads.iter().map(|d| item_status(d, &dir)).chain(merge_item(&dir, &downloads)).collect(),
+                items: downloads.iter().map(|d| item_status(d, &dir)).collect(),
                 bytes_per_sec: 0.0,
                 started_at: Some(crate::store::now_rfc3339()),
             };
@@ -229,11 +229,7 @@ impl Installer {
         });
         let this = self.clone();
         tokio::spawn(async move {
-            let mut ok = this.run(&dir, &downloads).await;
-            // Fork: SenseNova's model is made from its downloads (`catalog::merge_sensenova`).
-            if ok && !this.cancel.load(Ordering::SeqCst) && merge_item(&dir, &downloads).is_some() {
-                ok = this.clone().merge_sensenova(dir.clone()).await;
-            }
+            let ok = this.run(&dir, &downloads).await;
             let complete = ok && !this.cancel.load(Ordering::SeqCst);
             {
                 let mut st = this.status.lock().unwrap();
@@ -244,38 +240,6 @@ impl Installer {
             on_finish(complete);
         });
         Ok(())
-    }
-
-    /// Fork: the merge step of a SenseNova install, shown as one more item (its size is the model's,
-    /// `received` counts the merged layers).
-    async fn merge_sensenova(self: Arc<Self>, dir: PathBuf) -> bool {
-        use crate::catalog::SENSENOVA_MERGE_ID;
-        self.set(SENSENOVA_MERGE_ID, |i| i.state = ItemState::Downloading);
-        let this = self.clone();
-        let r = tokio::task::spawn_blocking(move || {
-            crate::catalog::merge_sensenova(&dir, &|done, total| {
-                this.set(SENSENOVA_MERGE_ID, |i| i.received = i.size * done as u64 / total.max(1) as u64);
-            })
-        })
-        .await
-        .unwrap_or_else(|e| Err(e.to_string()));
-        match r {
-            Ok(()) => {
-                self.set(SENSENOVA_MERGE_ID, |i| {
-                    i.state = ItemState::Done;
-                    i.received = i.size;
-                });
-                true
-            }
-            Err(e) => {
-                tracing::warn!("merging SenseNova's 8-step LoRA failed: {e}");
-                self.set(SENSENOVA_MERGE_ID, |i| {
-                    i.state = ItemState::Failed;
-                    i.error = Some(e);
-                });
-                false
-            }
-        }
     }
 
     fn set(&self, id: &str, f: impl FnOnce(&mut ItemStatus)) {
@@ -700,31 +664,6 @@ fn item_status(d: &Download, dir: &Path) -> ItemStatus {
         path: if d.is_zip() { dir.display().to_string() } else { d.path(dir).display().to_string() },
     }
 }
-
-/// Fork: the status item of SenseNova's merge step, when `downloads` bring its 8-step LoRA.
-fn merge_item(dir: &Path, downloads: &[Download]) -> Option<ItemStatus> {
-    use crate::catalog::{join_rel, SENSENOVA_8STEP_DEST, SENSENOVA_8STEP_LORA, SENSENOVA_MERGE_ID, SENSENOVA_Q8_0};
-    if !downloads.iter().any(|d| d.id == SENSENOVA_8STEP_LORA.id) {
-        return None;
-    }
-    let dest = join_rel(dir, SENSENOVA_8STEP_DEST);
-    let done = dest.is_file();
-    Some(ItemStatus {
-        id: SENSENOVA_MERGE_ID,
-        label: "SenseNova U1.6 8-step (merging the LoRA into the model, a few minutes)",
-        kind: SENSENOVA_Q8_0.kind,
-        size: SENSENOVA_Q8_0.size,
-        received: if done { SENSENOVA_Q8_0.size } else { 0 },
-        state: if done { ItemState::Present } else { ItemState::Pending },
-        error: None,
-        hint: None,
-        url: SENSENOVA_Q8_0.url,
-        page: SENSENOVA_8STEP_PAGE_LINK,
-        path: dest.display().to_string(),
-    })
-}
-
-const SENSENOVA_8STEP_PAGE_LINK: &str = crate::catalog::SENSENOVA_8STEP_PAGE;
 
 /// The wizard's view of a preset before anything runs: which files are present.
 pub fn preview(dir: &Path, downloads: &[Download]) -> Vec<ItemStatus> {

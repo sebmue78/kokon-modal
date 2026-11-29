@@ -901,10 +901,8 @@ pub const JUGGERNAUT_DOWNLOADS: &[Download] = &[JUGGERNAUT_Q4_0, JUGGERNAUT_Q8_0
 
 pub const SENSENOVA_PAGE: &str = "https://huggingface.co/sensenova/SenseNova-U1.6-8B-MoT-GGUF";
 
-/// SenseNova U1.6, 8-bit: the file Kokon merges the 8-step LoRA into (`merge`), for every card.
-/// Measured on an RTX 3090 (2026-11-29, merged Q8_0): 19.0 GB of weights and 0.56 GB of compute at 2048²
-/// on the card, 28 s for 8 steps at 2048²; on smaller cards auto-fit keeps the rest in RAM. Only Q8_0
-/// (and F32) can be merged, so there is no smaller file. The merge took 48 s there.
+/// SenseNova U1.6, 8-bit: for 24 GB and more. RTX 3090 (2026-11-29): 19.0 GB of weights and 0.56 GB
+/// of compute at 2048² on the card.
 pub const SENSENOVA_Q8_0: Download = Download {
     id: "sensenova_u16_q8_0",
     label: "SenseNova U1.6 Q8_0",
@@ -919,51 +917,57 @@ pub const SENSENOVA_Q8_0: Download = Download {
     engine_tag: None,
 };
 
-/// SenseNova's 8-step LoRA for U1.6 (the Python-runtime file: its names are the GGUF's): 8 steps
-/// without CFG instead of 50 at CFG 4. Merged into the Q8_0 file after the download
-/// ([`SENSENOVA_8STEP_DEST`]): the engine does not apply LoRAs to this model (`merge`).
-pub const SENSENOVA_8STEP_LORA: Download = Download {
-    id: "sensenova_u16_8step_lora",
-    label: "SenseNova U1.6 8-step LoRA",
+/// SenseNova U1.6, 6-bit: for 16 GB cards (15.3 GB of weights on an RTX 3090; auto-fit keeps what
+/// doesn't fit in RAM).
+pub const SENSENOVA_Q6_K: Download = Download {
+    id: "sensenova_u16_q6_k",
+    label: "SenseNova U1.6 Q6_K",
     kind: FileKind::Model,
-    url: "https://huggingface.co/sensenova/SenseNova-U1.6-8B-MoT-LoRAs/resolve/2b75cdcdc11f7dc5f78058c47c3725ccebe77936/SenseNova-U1.6-8B-MoT-LoRA-8step-v1.0.safetensors",
+    url: "https://huggingface.co/sensenova/SenseNova-U1.6-8B-MoT-GGUF/resolve/2427072366e0ea0688caac703727e02022641ac3/SenseNova-U1.6-8B-MoT-Q6_K.gguf",
     fallback_urls: &[],
-    page: SENSENOVA_8STEP_PAGE,
-    size: 814_867_060,
-    sha256: "b93018ce4e9fb45388eb5117009f1c33031d6de8ddc254b00e60ba5ed74f2eb9",
-    dest: "models/sensenova/SenseNova-U1.6-8B-MoT-LoRA-8step-v1.0.safetensors",
+    page: SENSENOVA_PAGE,
+    size: 16_620_178_848,
+    sha256: "e538414f42201294471a5fb8ec58e54af57e260cac297daa529829be294d1b9b",
+    dest: "models/sensenova/SenseNova-U1.6-8B-MoT-Q6_K.gguf",
     provides: &[],
     engine_tag: None,
 };
 
-pub const SENSENOVA_8STEP_PAGE: &str = "https://huggingface.co/sensenova/SenseNova-U1.6-8B-MoT-LoRAs";
-/// The 8-step LoRA's settings (its model card): 8 steps, CFG 1, strength 1.
-pub const SENSENOVA_8STEP_STEPS: u32 = 8;
-/// The model Kokon runs: the Q8_0 file with the 8-step LoRA merged in (same size as the Q8_0 file).
-pub const SENSENOVA_8STEP_DEST: &str = "models/sensenova/SenseNova-U1.6-8B-MoT-8step-Q8_0.gguf";
-/// Status id of the merge step in an install.
-pub const SENSENOVA_MERGE_ID: &str = "sensenova_u16_8step_merge";
+/// SenseNova U1.6, 4-bit: for cards under 16 GB.
+pub const SENSENOVA_Q4_0: Download = Download {
+    id: "sensenova_u16_q4_0",
+    label: "SenseNova U1.6 Q4_0",
+    kind: FileKind::Model,
+    url: "https://huggingface.co/sensenova/SenseNova-U1.6-8B-MoT-GGUF/resolve/2427072366e0ea0688caac703727e02022641ac3/SenseNova-U1.6-8B-MoT-Q4_0.gguf",
+    fallback_urls: &[],
+    page: SENSENOVA_PAGE,
+    size: 12_281_421_216,
+    sha256: "135ccdde87ebf92f76a6f7a17d604f91df6ba15718f1dd847e0dbb766e8ad28b",
+    dest: "models/sensenova/SenseNova-U1.6-8B-MoT-Q4_0.gguf",
+    provides: &[],
+    engine_tag: None,
+};
 
-/// The SenseNova files to download (found by file name in [`profile_model_downloads`]).
-pub const SENSENOVA_DOWNLOADS: &[Download] = &[SENSENOVA_Q8_0, SENSENOVA_8STEP_LORA];
-
-/// Fork: makes the merged SenseNova model from its downloaded pieces, when an install brought them
-/// (blocking, a few minutes: 294 layers of 20.7 GB). The pieces are deleted afterwards (20.7 GB that
-/// nothing uses). Needs room for a second 20.7 GB file while it runs.
-pub fn merge_sensenova(sdcpp_dir: &Path, progress: &dyn Fn(usize, usize)) -> Result<(), String> {
-    let (base, lora, dest) = (SENSENOVA_Q8_0.path(sdcpp_dir), SENSENOVA_8STEP_LORA.path(sdcpp_dir), join_rel(sdcpp_dir, SENSENOVA_8STEP_DEST));
-    if dest.is_file() {
-        return Ok(());
+/// SenseNova's image model for a hardware preset: Q8_0 from 24 GB, Q6_K for 16 GB, else Q4_0.
+///
+/// No 8-step LoRA: SenseNova's (sensenova/SenseNova-U1.6-8B-MoT-LoRAs) changes each weight by about
+/// 6e-6, 200x less than a Q8_0 step (1.1e-3), so merging it into a quantized file rounds it away
+/// (measured on layer 10's down projection: 0.13 correlation with the LoRA); and the engine (commit
+/// 1814814) does not apply runtime LoRAs to this model (it keeps only `model.diffusion_model.*`
+/// names, while SenseNova loads with bare names). RTX 3090, 2026-11-29: the merged file gave hazy
+/// images at 8 steps; 50 steps at CFG 4 match SenseNova's showcases.
+pub fn sensenova_files(p: &Preset) -> Download {
+    if p.min_vram_mib >= 20 * 1024 {
+        SENSENOVA_Q8_0
+    } else if p.min_vram_mib >= 14 * 1024 {
+        SENSENOVA_Q6_K
+    } else {
+        SENSENOVA_Q4_0
     }
-    let free = crate::installer::free_space(sdcpp_dir).unwrap_or(u64::MAX);
-    if free < SENSENOVA_Q8_0.size + (1 << 30) {
-        return Err(format!("Merging the 8-step LoRA needs {:.1} GB free on this drive; {:.1} GB are free.", (SENSENOVA_Q8_0.size + (1 << 30)) as f64 / 1e9, free as f64 / 1e9));
-    }
-    crate::merge::merge_lora_into_gguf(&base, &lora, &dest, 1.0, progress).map_err(|e| e.message)?;
-    let _ = std::fs::remove_file(&base);
-    let _ = std::fs::remove_file(&lora);
-    Ok(())
 }
+
+/// The SenseNova files the catalog knows (found by file name in [`profile_model_downloads`]).
+pub const SENSENOVA_DOWNLOADS: &[Download] = &[SENSENOVA_Q4_0, SENSENOVA_Q6_K, SENSENOVA_Q8_0];
 
 // ---------------------------------------------------------------------------------------
 // FLUX.3 Image Klein (fork): sd.cpp's docs/flux3.md, pinned from the Hugging Face API on
@@ -1333,17 +1337,9 @@ pub fn downloads_for(p: &Preset, backend: GpuBackend, sdcpp_dir: &Path) -> Vec<D
 /// (a piece the user chose to download, or an official file deleted from their folder), each
 /// saved where the profile expects it. Existing files are never replaced, whatever their name.
 pub fn profile_model_downloads(profile: &crate::config::ModelProfile) -> Vec<Download> {
-    // Fork: SenseNova's model is made from two downloads (`merge_sensenova`).
-    if profile.model == crate::config::SENSENOVA_U16 {
-        if profile.diffusion_model.exists() {
-            return vec![];
-        }
-        // Both, present or not: the install that has them merges them.
-        return SENSENOVA_DOWNLOADS.to_vec();
-    }
     let qwen = [TURBO_Q4_K_M, TURBO_Q4_K, TURBO_F16, VAE, VAE_ORIGINAL, TEXT_ENCODER_Q4_K_M, TEXT_ENCODER_Q8_0, VISION_PROJECTOR];
     let official: Vec<Download> =
-        qwen.into_iter().chain(KREA2_DOWNLOADS.iter().copied()).chain(MOSS_DOWNLOADS.iter().copied()).chain(FLUX3_DOWNLOADS.iter().copied()).chain(FIBO2_DOWNLOADS.iter().copied()).chain(OMNI_DOWNLOADS.iter().copied()).chain(JUGGERNAUT_DOWNLOADS.iter().copied()).collect();
+        qwen.into_iter().chain(KREA2_DOWNLOADS.iter().copied()).chain(MOSS_DOWNLOADS.iter().copied()).chain(FLUX3_DOWNLOADS.iter().copied()).chain(FIBO2_DOWNLOADS.iter().copied()).chain(OMNI_DOWNLOADS.iter().copied()).chain(JUGGERNAUT_DOWNLOADS.iter().copied()).chain(SENSENOVA_DOWNLOADS.iter().copied()).collect();
     profile
         .files()
         .into_iter()

@@ -145,17 +145,26 @@ pub const MOSS_T2I_PROMPT: &str = r#"You write prompts for MOSS-Image, an image 
 Output only the prompt."#;
 
 /// Fork: SenseNova U1.6, new images, from SenseNova's Image PE system prompt (OpenSenseNova/SenseNova-U1,
-/// src/sensenova_u1_5/image_pe.py) and U1.6 model card (read 2026-11-29): keep every subject, count,
-/// relationship and visible string; settle composition, camera, light, materials, depth and typography into
-/// one decisive image; ordinary scenes carry no text; "with brief prompts, results may look more
-/// conventional": describe the style, composition, lighting or texture. Its Image PE writes a 1,100–1,500
-/// token JSON brief for a large hosted model; here the same content as a shorter English paragraph, which
-/// the 8B writer produces in seconds (the model takes natural language as well, as its showcases do).
-pub const SENSENOVA_T2I_PROMPT: &str = r#"You write prompts for SenseNova U1.6, an image model that renders a complete, decisive description of the finished image. Rewrite the user's request as one cohesive English paragraph, about 150 to 250 words, that describes the finished pixels in this order: the kind of image and its medium or style; the main subjects with their appearance, materials, pose or action, exact counts and positions; the setting with its foreground, middle ground and background; the light, its direction and the shadows; the composition and framing; the camera viewpoint and focus; the palette and textures.
-- Keep everything the user asked for: subjects, actions, counts, relationships, layout, medium, palette and what to leave out. Never contradict it, and never invent brands, people's identities, prices, dates, statistics or quotations.
-- Settle every open choice yourself into one image. Be specific about style, composition, lighting and texture: brief, generic descriptions give conventional pictures.
-- Text: only the wording the user wants visible, copied exactly in its own language and script inside double quotes, with where it sits and how it looks (size, weight, colour, font style). An ordinary scene has no text. For a poster, cover or infographic without given wording, at most a short title. No pseudo-text, labels, logos, signatures or watermarks.
-- No quality tags (masterpiece, 8K), no instructions or explanations, no size or aspect ratio: the app sets the size.
+/// src/sensenova_u1_5/image_pe.py), its U1.6 model card and the U1.6 showcase prompts (docs/u1.6_showcases.md,
+/// read 2026-11-29). The card: U1.6 is "geared toward stylish, creative, design-led images"; "with brief
+/// prompts, results may look more conventional", so describe "the style, composition, lighting, or
+/// texture". The showcases open on the format and medium ("A tall, grainy direct-flash snapshot"), place
+/// every element ("low and right of center", "in the lower left"), name the lens and viewpoint, the main
+/// light and its contrast, real skin and material texture, the colour relationships and the film grain or
+/// vignette, say what to avoid in plain words (plastic skin smoothing, blown highlights, unmotivated neon)
+/// and end on the text ("No readable text or chart."). The Image PE keeps every user fact and invents no
+/// text in ordinary scenes; its 1,100–1,500 token JSON brief is for a large hosted writer, so here the
+/// same content as one English paragraph the 8B writer produces in seconds.
+pub const SENSENOVA_T2I_PROMPT: &str = r#"You write prompts for SenseNova U1.6, an image model for stylish, design-led portraits, posters and illustrations. Rewrite the user's request as one English paragraph of 150 to 250 words that describes the finished image, in this order:
+1. Format and medium in the first words: orientation and kind of image (a tall direct-flash snapshot, a vertical studio portrait, a flat illustrated poster, an ink-wash painting), with the style it is made in.
+2. The subjects: who or what, appearance, clothing and materials, pose, gaze and action, exact counts, and where each sits in the frame (right of center, lower left, cropped by the bottom edge).
+3. The setting from foreground to background, every element placed.
+4. Viewpoint and lens: close or wide, from below or above, the focal length feel, what is in focus and what is soft.
+5. Light: the main source, its direction and hardness, the contrast between lit and shadow sides, highlights and reflections on skin, metal, glass or fabric.
+6. Colour and texture: the main colours and how they relate; for photographs real skin with pores and fine hair, distinct reflections per material, fine film grain, natural vignette, slight halation; for illustrations the medium's marks (brush strokes, paper grain, flat fills, line work).
+7. What to avoid, in plain words where it matters: plastic skin smoothing, blown highlights, neon without a source, extra people or limbs.
+8. The text: for ordinary scenes end with "No readable text or chart." For a poster, cover or sign, the wording the user wants, copied exactly in its own language inside double quotes, with where it sits and how it looks; without given wording, at most a short title.
+Keep everything the user asked for (subjects, actions, counts, layout, medium, palette, what to leave out) and never contradict it. Settle every open choice yourself into one decisive image. Never invent brands, identities, prices, dates or quotations. No quality tags (masterpiece, 8K), no instructions, no size or aspect ratio: the app sets the size.
 Output only the prompt."#;
 
 /// Fork: what a Prompt+ instruction is for. Each model can have its own for each ([`crate::config::ModelPrompts`]).
