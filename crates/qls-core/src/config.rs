@@ -808,6 +808,11 @@ pub struct AppConfig {
     /// the settings file.
     #[serde(skip_deserializing)]
     pub sage_unsupported: bool,
+    /// Fork: the engine lists no card named `second_gpu` (a setting from a computer with more
+    /// cards, or a card since removed): the engine starts without it. Set by `Engine::config`
+    /// from `--list-devices`; never read from the settings file.
+    #[serde(skip_deserializing)]
+    pub second_gpu_missing: bool,
     /// VAE tile size in pixels (`--vae-tiling --vae-tile-size N`); 0 disables tiling.
     /// Untiled 2K decodes need ~18 GB, OOM and retry with 256px tiles (~22 s); 768px
     /// tiles decode 2K in ~4 s on a 16 GB card.
@@ -897,6 +902,7 @@ impl Default for AppConfig {
             flash_attention: true,
             sage_attention: true,
             sage_unsupported: false,
+            second_gpu_missing: false,
             vae_tile_size: 768,
             prefix_cache_type: "q8_0".into(),
             eager_load: true,
@@ -1469,7 +1475,7 @@ impl AppConfig {
     /// Fork: the second GPU for the text encoder and the decoder, when one is set, belongs to the
     /// active engine (CUDA or Vulkan; not on a Mac) and is not the image model's card.
     pub fn helper_device(&self) -> Option<String> {
-        if self.gpu_backend == GpuBackend::Metal {
+        if self.gpu_backend == GpuBackend::Metal || self.second_gpu_missing {
             return None;
         }
         let dev = self.second_gpu.trim().to_ascii_lowercase();
@@ -1671,6 +1677,9 @@ mod tests {
         assert_eq!(c.helper_device(), None, "off by default");
         c.second_gpu = "CUDA1".into();
         assert_eq!(c.helper_device().as_deref(), Some("cuda1"));
+        c.second_gpu_missing = true;
+        assert_eq!(c.helper_device(), None, "a card the engine does not list");
+        c.second_gpu_missing = false;
         c.second_gpu = "cuda0".into();
         assert_eq!(c.helper_device(), None, "the image model's own card");
         c.second_gpu = "vulkan1".into();
