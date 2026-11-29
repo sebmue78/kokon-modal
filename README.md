@@ -53,15 +53,16 @@ are downloaded the first time you choose them (the app asks first, then shows th
 | **Krea 2 Turbo** (Krea, 12.9B) | New images from text, up to 2K; brushed changes and Expand as plain inpainting | 8 | yes | Krea 2 Community License |
 | **MOSS-Image SFT** (OpenMOSS, 5B) | New images from text, with CFG and negative prompts; brushed changes and Expand | 20 | yes, written by another installed model (see below) | Apache-2.0 |
 | **Juggernaut Moss Turbo** (KandooAI, MOSS-Image fine-tune) | Photographic new images and film stills from text, about 2 MP; brushed changes and Expand | 6 | yes, with instructions from KandooAI's prompting guide, written by another installed model | Apache-2.0 |
-| **SenseNova U1.6** (SenseNova, 8B MoT) | Stylish portraits, posters and illustrations from text at about 4 MP, drawn directly in pixels; text to image only. Its 8-step LoRA comes with it, switched on | 8 with its LoRA, else 50 at CFG 4 | yes, with instructions from SenseNova's prompt guide, written by another installed model | Apache-2.0 |
+| **SenseNova U1.6** (SenseNova, 8B MoT) | Stylish portraits, posters and illustrations from text at about 4 MP, drawn directly in pixels; text to image only. Kokon merges its 8-step LoRA into it after the download | 8 | yes, with instructions from SenseNova's prompt guide, written by another installed model | Apache-2.0 |
 
 Download sizes on a 24 GB card (smaller files are picked for smaller cards): Qwen-Image about
 12 GB, FLUX.3 about 12 GB, Fibo 2.0 Dev or Edit Turbo about 16 GB each, Krea 2 about 18 GB,
 MOSS-Image about 12 GB, Juggernaut Moss Turbo 5.7 GB after MOSS-Image (it uses MOSS-Image's text
 encoder, tokenizer and decoder; 3.3 GB on cards under 14 GB), Qwen-Image 2.1 Uncensored Omni about 8.4 GB after Qwen-Image 2.1 (it uses
-Qwen's text encoder and decoder; 5.1 GB on cards under 14 GB), SenseNova U1.6 17.4 GB (one file holds the
-whole model, no text encoder or decoder of its own: the 6-bit GGUF with its 8-step LoRA; 8-bit, 21.5 GB, on
-32 GB cards; 4-bit, 13.1 GB, under 24 GB). On a Mac, Kokon's Mac engine runs Omni
+Qwen's text encoder and decoder; 5.1 GB on cards under 14 GB), SenseNova U1.6 21.5 GB to download, 20.7 GB on
+disk (one 8-bit file holds the whole model, no text encoder or decoder of its own; its 8-step LoRA is merged
+into it after the download, which briefly needs another 20.7 GB free. It fits a 24 GB card; smaller cards
+keep part of it in system RAM). On a Mac, Kokon's Mac engine runs Omni
 with its Turbo LoRA; without it (CFG 5) a job runs on the standard engine. FLUX.3, Fibo 2.0 and Krea 2 share their text encoder (Qwen3-VL 4B), and
 FLUX.3, Fibo 2.0 and MOSS-Image their decoder (the FLUX.2 VAE): a shared file is downloaded once,
 so the second of them is much smaller (Fibo 2.0 after FLUX.3: about 10 GB). Every file is pinned by URL, size and SHA-256 and checked after

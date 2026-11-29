@@ -355,8 +355,8 @@ impl RecommendedSettings {
     /// Fork: SenseNova U1.6 with its 8-step LoRA merged in (its model card: 8 steps, CFG 1; sd.cpp's
     /// docs/sensenova_u1.md: Euler, flow shift 3, the server's default for it), sizes a multiple of 32.
     /// Trained on ~4 MP buckets (2048x2048, 2496x1664, 2720x1536): "lower resolutions are outside the
-    /// training buckets", so the tiers stay near them. RTX 3090, Q6_K, 8 steps (2026-11-29): 12 s at
-    /// 1024², 27 s at 2048². Text to image only.
+    /// training buckets", so the tiers stay near them. RTX 3090, merged Q8_0, 8 steps (2026-11-29): 28 s
+    /// of sampling at 2048². Text to image only.
     pub fn sensenova_u16() -> Self {
         Self {
             sampler: "euler".into(),

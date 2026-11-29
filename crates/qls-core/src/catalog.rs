@@ -902,9 +902,9 @@ pub const JUGGERNAUT_DOWNLOADS: &[Download] = &[JUGGERNAUT_Q4_0, JUGGERNAUT_Q8_0
 pub const SENSENOVA_PAGE: &str = "https://huggingface.co/sensenova/SenseNova-U1.6-8B-MoT-GGUF";
 
 /// SenseNova U1.6, 8-bit: the file Kokon merges the 8-step LoRA into (`merge`), for every card.
-/// Measured on an RTX 3090 (2026-11-29, Q6_K): the model fits with room to spare (15.3 GB of weights,
-/// 0.56 GB of compute at 2048²), so Q8_0's 19.3 GB fit a 24 GB card too; on smaller cards auto-fit keeps
-/// the rest in RAM. Only Q8_0 (and F32) can be merged, so there is no smaller file.
+/// Measured on an RTX 3090 (2026-11-29, merged Q8_0): 19.0 GB of weights and 0.56 GB of compute at 2048²
+/// on the card, 28 s for 8 steps at 2048²; on smaller cards auto-fit keeps the rest in RAM. Only Q8_0
+/// (and F32) can be merged, so there is no smaller file. The merge took 48 s there.
 pub const SENSENOVA_Q8_0: Download = Download {
     id: "sensenova_u16_q8_0",
     label: "SenseNova U1.6 Q8_0",

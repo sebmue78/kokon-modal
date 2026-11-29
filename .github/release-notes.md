@@ -2,10 +2,11 @@
   model menu at the top; it downloads the first time.
   - Stylish portraits, posters and illustrations from text at about 4 MP (2048×2048), drawn directly in
     pixels. One file holds the whole model: no text encoder or decoder of its own.
-  - Its 8-step LoRA comes with it and is switched on: 8 steps without CFG. Turned off, the model runs
-    50 steps at CFG 4.
-  - The file follows your card: 6-bit (16.6 GB) on 24 GB cards, 8-bit (20.7 GB) on 32 GB cards, 4-bit
-    (12.3 GB) below 24 GB. What doesn't fit on the card is kept in system memory.
+  - Fast: Kokon merges SenseNova's 8-step LoRA into the model after the download (once, about a
+    minute), so it runs 8 steps without CFG: about 30 s at 2048×2048 on an RTX 3090. The engine does not
+    apply LoRAs to this model, so LoRAs of your own don't work with it yet.
+  - One 8-bit file (20.7 GB) on every card: it fits a 24 GB card; smaller cards keep part of it in
+    system memory. The merge briefly needs another 20.7 GB free on the drive.
   - Text to image only: Kokon's engine runs no edits for it, so edits, brushed changes and Expand are
     not offered.
   - Prompt+ has its own instructions, written from SenseNova's prompt guide: one paragraph that settles
