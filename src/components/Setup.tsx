@@ -368,7 +368,7 @@ export function Setup() {
     // Fork: Krea 2 Turbo or MOSS-Image is active and some of its files are missing.
     const catalog = CATALOG_MODELS[models.active.id];
     if (catalog) {
-      repairOptions.push({ icon: <Download size={16} />, title: `Download ${catalog.full}`, detail: `${models.downloadable.join(", ")}, into ${hw?.sdcpp_dir ?? "the install folder"}.`, run: () => download(models.active.id) });
+      repairOptions.push({ icon: <Download size={16} />, title: `Download ${catalog.full}`, detail: `${models.downloadable.join(", ")}, into ${hw?.sdcpp_dir ?? "the install folder"}.${catalog.notice ? ` ${catalog.notice}` : ""}`, run: () => download(models.active.id) });
     }
     if (!inBrowser) {
       repairOptions.push({ icon: <FolderOpen size={16} />, title: "Find them in another folder", detail: "If you moved your models: Kokon Modal looks for the same files there.", run: searchElsewhere });

@@ -751,6 +751,7 @@ export function Settings() {
                       {EXTRA_MODELS[profile.id].about}{" "}
                       {ms?.catalog_installed?.[profile.id] ? "Downloaded." : "Not downloaded yet."}
                     </span>
+                    {EXTRA_MODELS[profile.id].notice && <span className="muted"><strong>Please read: </strong>{EXTRA_MODELS[profile.id].notice}</span>}
                     <details className="model-files">
                       <summary>Files</summary>
                       {[profile.diffusionModel, profile.vae, profile.textEncoder, profile.tokenizer].filter(Boolean).map((p) => (
@@ -763,6 +764,8 @@ export function Settings() {
                       className="btn primary"
                       onClick={async () => {
                         if (dirty && !window.confirm(`Discard the unsaved changes and download ${EXTRA_MODELS[profile.id].full}?`)) return;
+                        const notice = EXTRA_MODELS[profile.id].notice;
+                        if (notice && !(await native.confirm(`${notice}\n\nDownload ${EXTRA_MODELS[profile.id].full}?`, "Download"))) return;
                         try {
                           await api.install(cfg.hardwarePreset, cfg.gpuBackend, true, undefined, profile.id);
                           openModelSetup(null);

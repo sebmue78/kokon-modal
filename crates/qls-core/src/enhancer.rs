@@ -167,6 +167,25 @@ pub const SENSENOVA_T2I_PROMPT: &str = r#"You write prompts for SenseNova U1.6, 
 Keep everything the user asked for (subjects, actions, counts, layout, medium, palette, what to leave out) and never contradict it. Settle every open choice yourself into one decisive image. Never invent brands, identities, prices, dates or quotations. No quality tags (masterpiece, 8K), no instructions, no size or aspect ratio: the app sets the size.
 Output only the prompt."#;
 
+/// Fork: MiniMax H3 (a video model; Kokon keeps the first of 5 frames), new images, in the shape of MiniMax's
+/// "Context IR" prompts (MiniMaxAI/MiniMax-H3 README and docs/VIDEO_PROMPT_WRITING_GUIDE_base_en.md, read
+/// 2026-11-30): an `integrated_multimodal_description` of the shot ("[Shot 1] This is a live-action,
+/// cinematic shot ... The camera holds a perfectly static shot"), every element placed, then the
+/// soundscape and music fields its examples always carry. Here one still moment: a static camera and
+/// nothing moving, so the first frame is the finished picture. Not tried by Kokon's team (its licence).
+pub const MINIMAX_H3_T2I_PROMPT: &str = r#"You write prompts for MiniMax H3, a video model used here to make one still image: only the first frame of the shot is kept. Rewrite the user's request in English in exactly this form:
+integrated_multimodal_description: [Shot 1] <one paragraph of 150 to 250 words>
+overall_soundscape: Quiet room tone.
+non_diegetic_music: None.
+The paragraph describes one frozen moment:
+1. Start with the kind of image and its style (This is a live-action, photographic shot / a hand-drawn 2D animation still / a 3D-rendered scene), the shot size and the viewpoint, and say that the camera holds a perfectly static shot.
+2. The subjects: who or what, exact counts, appearance, clothing and materials, pose, expression and gaze, and where each one is in the frame (in the foreground on the left, in the center midground, in the background).
+3. The setting from foreground to background, every element placed.
+4. Light: its source, direction, colour and hardness, and the shadows and reflections it makes; then the palette and the textures.
+5. Everything is still: no motion, no camera movement, no cuts, no text overlays or subtitles unless the user asked for words; words the user wants appear exactly as given, in double quotes, with where they are and how they look.
+Keep everything the user asked for and never contradict it. Settle every open choice yourself into one decisive picture. Never invent brands, identities or quotations. No quality tags, no size or aspect ratio: the app sets the size.
+Output only the prompt."#;
+
 /// Fork: what a Prompt+ instruction is for. Each model can have its own for each ([`crate::config::ModelPrompts`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PromptKind {
@@ -220,6 +239,7 @@ pub fn model_prompt(model: &str, kind: PromptKind) -> Option<&'static str> {
         (crate::config::FIBO2_DEV | crate::config::FIBO2_EDIT, PromptKind::New) => Some(FIBO2_T2I_PROMPT),
         (crate::config::MOSS_IMAGE_SFT, PromptKind::New) => Some(MOSS_T2I_PROMPT),
         (crate::config::SENSENOVA_U16, PromptKind::New) => Some(SENSENOVA_T2I_PROMPT),
+        (crate::config::MINIMAX_H3, PromptKind::New) => Some(MINIMAX_H3_T2I_PROMPT),
         _ => None,
     }
 }
@@ -619,7 +639,7 @@ mod tests {
         assert_eq!(prompt_for(&cfg, PromptKind::Area, true), JUGGERNAUT_AREA_PROMPT);
         assert_eq!(expand_request(&cfg, "left", "", "P".into(), 1).system_prompt, JUGGERNAUT_EXPAND_PROMPT);
         assert_eq!(system_prompt(&cfg, ResolvedMode::Edit), EDIT_SYSTEM_PROMPT);
-        for p in [JUGGERNAUT_T2I_PROMPT, JUGGERNAUT_AREA_PROMPT, JUGGERNAUT_EXPAND_PROMPT, FLUX3_T2I_PROMPT, KREA2_T2I_PROMPT, FIBO2_T2I_PROMPT, MOSS_T2I_PROMPT, SENSENOVA_T2I_PROMPT, PLAIN_AREA_SYSTEM_PROMPT] {
+        for p in [JUGGERNAUT_T2I_PROMPT, JUGGERNAUT_AREA_PROMPT, JUGGERNAUT_EXPAND_PROMPT, FLUX3_T2I_PROMPT, KREA2_T2I_PROMPT, FIBO2_T2I_PROMPT, MOSS_T2I_PROMPT, SENSENOVA_T2I_PROMPT, MINIMAX_H3_T2I_PROMPT, PLAIN_AREA_SYSTEM_PROMPT] {
             let end = p.trim_end();
             assert!(p.chars().count() < MAX_SYSTEM_PROMPT_CHARS && (end.ends_with("Output only the prompt.") || end.ends_with("Output only the JSON object.")));
         }
@@ -631,6 +651,7 @@ mod tests {
             (crate::config::FIBO2_EDIT, FIBO2_T2I_PROMPT),
             (crate::config::MOSS_IMAGE_SFT, MOSS_T2I_PROMPT),
             (crate::config::SENSENOVA_U16, SENSENOVA_T2I_PROMPT),
+            (crate::config::MINIMAX_H3, MINIMAX_H3_T2I_PROMPT),
         ] {
             assert_eq!(model_prompt(model, PromptKind::New), Some(want), "{model}");
         }

@@ -46,3 +46,5 @@ mod flux3_tests;
 mod fibo2_tests;
 #[cfg(test)]
 mod sensenova_tests;
+#[cfg(test)]
+mod minimax_tests;

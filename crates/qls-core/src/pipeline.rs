@@ -370,6 +370,8 @@ pub fn prepare(plan: &Plan, prompt: &str, seed: i64, images: &[LoadedImage], mas
         lora: Vec::new(),
         output_format: "png".into(),
         embed_image_metadata: false,
+        video_frames: None,
+        output_compression: None,
     };
     let mut kind = PostKind::Plain;
     let mut enhancer = None;
