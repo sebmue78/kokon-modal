@@ -57,11 +57,9 @@ pub fn build_server_args(cfg: &AppConfig, profile: &ModelProfile) -> Vec<String>
         // Unified memory: "system RAM" is the GPU's memory too, so a CPU copy only costs.
         placement = TextEncoderPlacement::Gpu;
     }
-    if !metal && (profile.all_in_one() || profile.renders_stills_from_video()) && placement == TextEncoderPlacement::Ram {
+    if !metal && profile.all_in_one() && placement == TextEncoderPlacement::Ram {
         // Fork: no text encoder to keep in RAM (SenseNova: one 12–21 GB model). Auto-fit keeps what
         // fits on the card and the rest in RAM, instead of failing where the whole file doesn't fit.
-        // MiniMax H3 too: its image model and video VAE alone are 16.6 GB (its docs run it with
-        // `--offload-to-cpu`), more than a 16 GB card holds besides the text encoder.
         placement = TextEncoderPlacement::Auto;
     }
     if metal && placement == TextEncoderPlacement::Gpu {

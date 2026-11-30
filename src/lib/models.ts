@@ -83,15 +83,15 @@ export const CATALOG_MODELS: Record<string, CatalogModel> = {
     about:
       "SenseNova's 8B model that draws directly in pixels, made for stylish portraits, posters and illustrations at about 4 MP (2048×2048). It runs its full 50 steps with CFG, so it is slow: about 2 minutes per image at Fast and 3.5 minutes at Best on an RTX 3090. One file holds the whole model (12 to 21 GB, chosen for your card). LoRAs don't apply to it yet. Describe the style, composition, light and texture, or turn on Prompt+: another installed model (Qwen-Image 2.1 first) writes the prompt, which adds a model load. Text to image only: no edits, brushed changes or Expand yet. Apache-2.0, commercial use allowed.",
   },
-  // A video model: Kokon asks it for its fewest frames (5) and keeps the first one as the image.
-  "minimax-h3": {
-    name: "MiniMax H3",
-    full: "MiniMax H3 (experimental)",
-    hint: "Experimental: new images from MiniMax's video model (text to image only; licence excludes the EU, UK, South Korea and USA)",
+  // MiniMax's image model: 6 steps without CFG; its licence excludes some countries (notice).
+  "minimax-h3-image": {
+    name: "MiniMax H3 Image",
+    full: "MiniMax H3 Image (experimental)",
+    hint: "Experimental: large, detailed new images at 4 MP and more (text to image only; licence excludes the EU, UK, South Korea and USA)",
     about:
-      "MiniMax's video model used for still images: it makes the shortest clip it can (5 frames) and Kokon keeps the first frame. 20 steps without CFG, about 1 MP; its 8-step Turbo LoRA is downloaded with it and can be switched on in Settings → LoRA. Large download: 11.4 GB model, 18.2 GB text encoder (Qwen3-VL 32B) and 5.2 GB video decoder, about 37 GB with the LoRA; on most cards parts of it run from system memory. Prompt+ uses MiniMax's prompt format, written by another installed model (Qwen-Image 2.1 first). Text to image only.",
+      "MiniMax's image model, distilled to 6 steps without CFG. It works best with large images, so its presets start at 4 MP (2048×2048) and go to 9 MP. Large download: the image model (9 to 22 GB, chosen for your card), an 18.2 GB text encoder (Qwen3-VL 32B, kept in system memory) and a 1.2 GB decoder. Write a detailed English description of the whole picture, or turn on Prompt+: another installed model (Qwen-Image 2.1 first) writes it in MiniMax's style, which adds a model load. Text to image only for now.",
     notice:
-      "Experimental and untested: the Kokon Modal team has not run this model, because MiniMax's licence does not allow its use in the European Union, the United Kingdom, South Korea or the USA. Kokon Modal blocks nothing: check the MiniMax H3 Community License (huggingface.co/MiniMaxAI/MiniMax-H3) and whether you may use it where you are.",
+      "Experimental and untested: the Kokon Modal team has not run this model, because MiniMax's licence does not allow its use in the European Union, the United Kingdom, South Korea or the USA. Kokon Modal blocks nothing: check the MiniMax H3 Image Community License (huggingface.co/MiniMaxAI/MiniMax-H3-Image) and whether you may use it where you are.",
   },
 };
 

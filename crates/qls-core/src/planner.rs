@@ -1387,6 +1387,8 @@ pub fn plan(req: &GenerationRequest, inputs: &PlanInputs, rec: &RecommendedSetti
             Vec::new()
         } else if rec.turbo_sigmas {
             TURBO_SIGMAS.to_vec()
+        } else if rec.fixed_sigmas.len() == steps as usize + 1 {
+            rec.fixed_sigmas.clone()
         } else if rec.simple_flow_shift > 0.0 {
             simple_flow_sigmas(steps, rec.simple_flow_shift)
         } else if rec.qwen_prompts {

@@ -391,12 +391,7 @@ impl Engine {
     /// when it is already there (the user's settings for it stay) or for another model. Blocking.
     pub fn setup_omni_turbo(&self) -> AppResult<Option<LoraEntry>> {
         use crate::catalog::{OMNI_TURBO_LORA, OMNI_TURBO_PAGE, OMNI_TURBO_STEPS};
-        if let Some(e) = self.setup_turbo_lora(crate::config::QWEN_OMNI, &OMNI_TURBO_LORA, "Omni Turbo (8 steps)", true, OMNI_TURBO_STEPS, OMNI_TURBO_PAGE)? {
-            return Ok(Some(e));
-        }
-        // Fork: MiniMax H3's, off by default: no one at Kokon has run it (its licence, `config::MINIMAX_H3`).
-        use crate::catalog::{MINIMAX_H3_TURBO_LORA, MINIMAX_H3_TURBO_PAGE, MINIMAX_H3_TURBO_STEPS};
-        self.setup_turbo_lora(crate::config::MINIMAX_H3, &MINIMAX_H3_TURBO_LORA, "MiniMax H3 Turbo (8 steps)", false, MINIMAX_H3_TURBO_STEPS, MINIMAX_H3_TURBO_PAGE)
+        self.setup_turbo_lora(crate::config::QWEN_OMNI, &OMNI_TURBO_LORA, "Omni Turbo (8 steps)", true, OMNI_TURBO_STEPS, OMNI_TURBO_PAGE)
     }
 
     /// A model's Turbo LoRA from the catalog in the LoRA library, with its steps at CFG 1, once `model` is
@@ -1622,11 +1617,6 @@ impl Engine {
             if !loras.is_empty() {
                 sd_req.prompt = lora::with_triggers(&sd_req.prompt, &loras);
                 sd_req.lora = lora::request_entries(&loras);
-            }
-
-            // Fork: a video model's still (MiniMax H3): the fewest frames it makes, the first is the image.
-            if profile.renders_stills_from_video() {
-                sd_req.as_video_still();
             }
 
             // 5. Submit and follow.

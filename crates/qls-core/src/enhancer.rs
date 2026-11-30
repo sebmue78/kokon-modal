@@ -167,23 +167,20 @@ pub const SENSENOVA_T2I_PROMPT: &str = r#"You write prompts for SenseNova U1.6, 
 Keep everything the user asked for (subjects, actions, counts, layout, medium, palette, what to leave out) and never contradict it. Settle every open choice yourself into one decisive image. Never invent brands, identities, prices, dates or quotations. No quality tags (masterpiece, 8K), no instructions, no size or aspect ratio: the app sets the size.
 Output only the prompt."#;
 
-/// Fork: MiniMax H3 (a video model; Kokon keeps the first of 5 frames), new images, in the shape of MiniMax's
-/// "Context IR" prompts (MiniMaxAI/MiniMax-H3 README and docs/VIDEO_PROMPT_WRITING_GUIDE_base_en.md, read
-/// 2026-11-30): an `integrated_multimodal_description` of the shot ("[Shot 1] This is a live-action,
-/// cinematic shot ... The camera holds a perfectly static shot"), every element placed, then the
-/// soundscape and music fields its examples always carry. Here one still moment: a static camera and
-/// nothing moving, so the first frame is the finished picture. Not tried by Kokon's team (its licence).
-pub const MINIMAX_H3_T2I_PROMPT: &str = r#"You write prompts for MiniMax H3, a video model used here to make one still image: only the first frame of the shot is kept. Rewrite the user's request in English in exactly this form:
-integrated_multimodal_description: [Shot 1] <one paragraph of 150 to 250 words>
-overall_soundscape: Quiet room tone.
-non_diegetic_music: None.
-The paragraph describes one frozen moment:
-1. Start with the kind of image and its style (This is a live-action, photographic shot / a hand-drawn 2D animation still / a 3D-rendered scene), the shot size and the viewpoint, and say that the camera holds a perfectly static shot.
-2. The subjects: who or what, exact counts, appearance, clothing and materials, pose, expression and gaze, and where each one is in the frame (in the foreground on the left, in the center midground, in the background).
-3. The setting from foreground to background, every element placed.
-4. Light: its source, direction, colour and hardness, and the shadows and reflections it makes; then the palette and the textures.
-5. Everything is still: no motion, no camera movement, no cuts, no text overlays or subtitles unless the user asked for words; words the user wants appear exactly as given, in double quotes, with where they are and how they look.
-Keep everything the user asked for and never contradict it. Settle every open choice yourself into one decisive picture. Never invent brands, identities or quotations. No quality tags, no size or aspect ratio: the app sets the size.
+/// Fork: MiniMax H3 Image, new images. Its model card (MiniMaxAI/MiniMax-H3-Image, read 2026-11-30): it
+/// "expects a detailed English description of the whole image"; MiniMax's own expander turns a short prompt
+/// in any language into one. Its example (examples/revised_prompt.t2i.txt) opens "The image is an overhead,
+/// top-down photograph of ...", places every element ("In the center", "To the left", "At the upper right"),
+/// names materials and textures, and ends on the light, its direction and the mood. Not tried by Kokon's team
+/// (its licence).
+pub const MINIMAX_H3_T2I_PROMPT: &str = r#"You write prompts for MiniMax H3 Image, an image model that needs a detailed English description of the whole picture. Rewrite the user's request as one paragraph of 150 to 300 words, in this order:
+1. Start with "The image is" and the kind of image: medium and style (a photograph, a 3D render, an ink painting, a flat vector poster), viewpoint and framing (overhead, eye level, close-up, wide).
+2. The main subjects: who or what, exact counts, appearance, clothing and materials, pose, expression and action.
+3. Every other element with its place in the frame: "In the center", "To the left", "In the lower right", "In the background".
+4. Materials and textures: wood grain, fabric, skin, metal, glass, moisture, wear.
+5. Text the user wants: copied exactly in its own language inside double quotes, with where it is and how it looks. Add no text the user did not ask for.
+6. End with the light (source, direction, softness, shadows) and the colours and mood.
+Keep everything the user asked for and never contradict it; settle every open choice yourself into one decisive picture. Never invent brands, identities or quotations. No quality tags, no size or aspect ratio: the app sets the size. Present tense.
 Output only the prompt."#;
 
 /// Fork: what a Prompt+ instruction is for. Each model can have its own for each ([`crate::config::ModelPrompts`]).

@@ -970,25 +970,67 @@ pub fn sensenova_files(p: &Preset) -> Download {
 /// The SenseNova files the catalog knows (found by file name in [`profile_model_downloads`]).
 pub const SENSENOVA_DOWNLOADS: &[Download] = &[SENSENOVA_Q4_0, SENSENOVA_Q6_K, SENSENOVA_Q8_0];
 
-// Fork: MiniMax H3 (MiniMaxAI/MiniMax-H3, MiniMax's own licence: not for use in the EU, the UK, South
-// Korea or the USA, see `config::MINIMAX_H3`), a video model Kokon uses for still images: leejet's GGUF of
-// the pruned first/last-frame model and of its Qwen3-VL 32B text encoder, ComfyUI's video VAE and the
-// 8-step Turbo LoRA. Pinned from the Hugging Face API on 2026-11-30. Not run by Kokon's team (licence);
-// the engine's support is docs/minimax_h3.md.
-pub const MINIMAX_H3_PAGE: &str = "https://huggingface.co/MiniMaxAI/MiniMax-H3";
+// Fork: MiniMax H3 Image (MiniMaxAI/MiniMax-H3-Image, MiniMax's own licence: not for use in the EU, the UK,
+// South Korea or the USA, see `config::MINIMAX_H3`): Unsloth's GGUF of the pruned model (with its 6-step
+// heads), the MiniMax-H3 Qwen3-VL 32B text encoder (leejet's GGUF, shared with MiniMax H3) and ComfyUI's
+// image VAE. Pinned from the Hugging Face API on 2026-11-30. Not run by Kokon's team (licence).
+pub const MINIMAX_H3_PAGE: &str = "https://huggingface.co/MiniMaxAI/MiniMax-H3-Image";
 /// Its licence, linked before the download.
-pub const MINIMAX_H3_LICENSE: &str = "https://huggingface.co/MiniMaxAI/MiniMax-H3/blob/main/LICENSE";
+pub const MINIMAX_H3_LICENSE: &str = "https://huggingface.co/MiniMaxAI/MiniMax-H3-Image/blob/main/LICENSE";
+const MINIMAX_H3_GGUFS: &str = "https://huggingface.co/unsloth/MiniMax-H3-Image-GGUF";
 
-pub const MINIMAX_H3_Q4_K_M: Download = Download {
-    id: "minimax_h3_fl2va_pruned_q4_k_m",
-    label: "MiniMax H3 (pruned) Q4_K_M",
+pub const MINIMAX_H3_UD_Q2_K_XL: Download = Download {
+    id: "minimax_h3_ud_q2_k_xl",
+    label: "MiniMax H3 Image UD-Q2_K_XL",
     kind: FileKind::Model,
-    url: "https://huggingface.co/leejet/MiniMax-H3-GGUF/resolve/eee1dd2f05b755b28bd1b785925cbfeebfcba9d9/minimax_h3_fl2va_pruned-Q4_K_M.gguf",
+    url: "https://huggingface.co/unsloth/MiniMax-H3-Image-GGUF/resolve/0d25c7349e007529691bbc0f4426b579fce7de01/minimax_h3_image_pruned-UD-Q2_K_XL.gguf",
     fallback_urls: &[],
-    page: "https://huggingface.co/leejet/MiniMax-H3-GGUF",
-    size: 11_420_663_904,
-    sha256: "dd948e08ad0ba3c71bd42f368e283dd82e790f5122a63b276e22a3e0283d0c10",
-    dest: "models/minimax-h3/minimax_h3_fl2va_pruned-Q4_K_M.gguf",
+    page: MINIMAX_H3_GGUFS,
+    size: 8_676_733_664,
+    sha256: "7eb16a32413d3bacb0e795f245ae68a8c3efff35debb7e74b4c13ba744eb8f5d",
+    dest: "models/minimax-h3-image/minimax_h3_image_pruned-UD-Q2_K_XL.gguf",
+    provides: &[],
+    engine_tag: None,
+};
+
+pub const MINIMAX_H3_UD_Q3_K_XL: Download = Download {
+    id: "minimax_h3_ud_q3_k_xl",
+    label: "MiniMax H3 Image UD-Q3_K_XL",
+    kind: FileKind::Model,
+    url: "https://huggingface.co/unsloth/MiniMax-H3-Image-GGUF/resolve/0d25c7349e007529691bbc0f4426b579fce7de01/minimax_h3_image_pruned-UD-Q3_K_XL.gguf",
+    fallback_urls: &[],
+    page: MINIMAX_H3_GGUFS,
+    size: 11_359_142_624,
+    sha256: "e923fb3d847b62d856f2d6bf12c98e46860f6721516b641889c4b841849defe0",
+    dest: "models/minimax-h3-image/minimax_h3_image_pruned-UD-Q3_K_XL.gguf",
+    provides: &[],
+    engine_tag: None,
+};
+
+pub const MINIMAX_H3_UD_Q4_K_XL: Download = Download {
+    id: "minimax_h3_ud_q4_k_xl",
+    label: "MiniMax H3 Image UD-Q4_K_XL",
+    kind: FileKind::Model,
+    url: "https://huggingface.co/unsloth/MiniMax-H3-Image-GGUF/resolve/0d25c7349e007529691bbc0f4426b579fce7de01/minimax_h3_image_pruned-UD-Q4_K_XL.gguf",
+    fallback_urls: &[],
+    page: MINIMAX_H3_GGUFS,
+    size: 13_607_428_832,
+    sha256: "90616d8cef7d4c234485c17ba63db85db1cbe38f50400e66e704060c2494ffdd",
+    dest: "models/minimax-h3-image/minimax_h3_image_pruned-UD-Q4_K_XL.gguf",
+    provides: &[],
+    engine_tag: None,
+};
+
+pub const MINIMAX_H3_Q8_0: Download = Download {
+    id: "minimax_h3_q8_0",
+    label: "MiniMax H3 Image Q8_0",
+    kind: FileKind::Model,
+    url: "https://huggingface.co/unsloth/MiniMax-H3-Image-GGUF/resolve/0d25c7349e007529691bbc0f4426b579fce7de01/minimax_h3_image_pruned-Q8_0.gguf",
+    fallback_urls: &[],
+    page: MINIMAX_H3_GGUFS,
+    size: 22_026_760_928,
+    sha256: "ff5ed88d968e9fc3c3352101592ba83f963879ae3118ce9ab9eb7946aad70255",
+    dest: "models/minimax-h3-image/minimax_h3_image_pruned-Q8_0.gguf",
     provides: &[],
     engine_tag: None,
 };
@@ -1003,45 +1045,39 @@ pub const MINIMAX_H3_TEXT_ENCODER: Download = Download {
     page: "https://huggingface.co/leejet/MiniMax-H3-GGUF",
     size: 18_218_065_024,
     sha256: "11e6efe70a57ce7f4838c47bdbd1a1c4b8ce10e2b7747f1b065990b70f4b05fc",
-    dest: "models/minimax-h3/qwen3vl_32b_minimax_h3-Q4_K_M.gguf",
+    dest: "models/minimax-h3-image/qwen3vl_32b_minimax_h3-Q4_K_M.gguf",
     provides: &[],
     engine_tag: None,
 };
 
 pub const MINIMAX_H3_VAE: Download = Download {
-    id: "minimax_h3_video_vae",
-    label: "MiniMax H3 video VAE",
+    id: "minimax_h3_image_vae",
+    label: "MiniMax H3 Image VAE",
     kind: FileKind::Model,
-    url: "https://huggingface.co/Comfy-Org/MiniMax-H3/resolve/4b53a35191437de05370da548e59aeabe2a5a09a/vae/minimax_h3_video_vae_fp16.safetensors",
+    url: "https://huggingface.co/Comfy-Org/MiniMax-H3-Image/resolve/a70325ac34ca5c0c83df578bb5e02237460c1d8d/vae/minimax_h3_image_vae_fp16.safetensors",
     fallback_urls: &[],
-    page: "https://huggingface.co/Comfy-Org/MiniMax-H3",
-    size: 5_207_808_496,
-    sha256: "7c1f131492e7eddacaac9069a61b81bdd39de5cc96561e677c5eab1cdce5e522",
-    dest: "models/minimax-h3/minimax_h3_video_vae_fp16.safetensors",
+    page: "https://huggingface.co/Comfy-Org/MiniMax-H3-Image",
+    size: 1_168_505_312,
+    sha256: "d80e9c2e5cfc9844869961ff5a58c9a9e52182df6bfb30b26018dd7f348721af",
+    dest: "models/minimax-h3-image/minimax_h3_image_vae_fp16.safetensors",
     provides: &[],
     engine_tag: None,
 };
 
-/// MiniMax's 8-step Turbo LoRA for the first/last-frame model: downloaded with it and added to the LoRA
-/// library, off by default (untested in Kokon), with its 8 steps (`MINIMAX_H3_TURBO_STEPS`).
-pub const MINIMAX_H3_TURBO_LORA: Download = Download {
-    id: "minimax_h3_turbo_lora",
-    label: "MiniMax H3 Turbo LoRA (8 steps)",
-    kind: FileKind::Model,
-    url: "https://huggingface.co/Comfy-Org/MiniMax-H3/resolve/4b53a35191437de05370da548e59aeabe2a5a09a/loras/minimax_h3_fl2v_turbo_8step_v1.0_comfyui_bf16.safetensors",
-    fallback_urls: &[],
-    page: MINIMAX_H3_TURBO_PAGE,
-    size: 1_956_193_000,
-    sha256: "2339acdf19bfe123f46b971ea35d367a84adb85de43627e1eceafa5a5b2b111e",
-    dest: "models/minimax-h3/minimax_h3_fl2v_turbo_8step_v1.0_comfyui_bf16.safetensors",
-    provides: &[],
-    engine_tag: None,
-};
-pub const MINIMAX_H3_TURBO_PAGE: &str = "https://huggingface.co/Comfy-Org/MiniMax-H3";
-pub const MINIMAX_H3_TURBO_STEPS: u32 = 8;
+/// MiniMax H3 Image's model for a hardware preset. Unsloth (its model card, 2026-11): on a 24 GB card
+/// UD-Q4_K_XL is the faster choice, Q8_0 does not fit next to the compute buffers; so Q8_0 from 32 GB,
+/// UD-Q4_K_XL from 20 GB, UD-Q3_K_XL from 14 GB, UD-Q2_K_XL below.
+pub fn minimax_h3_files(p: &Preset) -> Download {
+    match p.min_vram_mib {
+        m if m >= 32 * 1024 => MINIMAX_H3_Q8_0,
+        m if m >= 20 * 1024 => MINIMAX_H3_UD_Q4_K_XL,
+        m if m >= 14 * 1024 => MINIMAX_H3_UD_Q3_K_XL,
+        _ => MINIMAX_H3_UD_Q2_K_XL,
+    }
+}
 
-/// The MiniMax H3 files the catalog knows (found by file name in [`profile_model_downloads`]).
-pub const MINIMAX_H3_DOWNLOADS: &[Download] = &[MINIMAX_H3_Q4_K_M, MINIMAX_H3_TEXT_ENCODER, MINIMAX_H3_VAE];
+/// The MiniMax H3 Image files the catalog knows (found by file name in [`profile_model_downloads`]).
+pub const MINIMAX_H3_DOWNLOADS: &[Download] = &[MINIMAX_H3_UD_Q2_K_XL, MINIMAX_H3_UD_Q3_K_XL, MINIMAX_H3_UD_Q4_K_XL, MINIMAX_H3_Q8_0, MINIMAX_H3_TEXT_ENCODER, MINIMAX_H3_VAE];
 
 // ---------------------------------------------------------------------------------------
 // FLUX.3 Image Klein (fork): sd.cpp's docs/flux3.md, pinned from the Hugging Face API on
@@ -1438,10 +1474,6 @@ pub fn downloads_for_profile(profile: &crate::config::ModelProfile, backend: Gpu
     // Fork: Omni's Turbo LoRA comes with it (set up in the LoRA library when the install is done).
     if profile.model == crate::config::QWEN_OMNI {
         v.push(OMNI_TURBO_LORA);
-    }
-    // Fork: so is MiniMax H3's (off by default, `Engine::setup_turbo_loras`).
-    if profile.model == crate::config::MINIMAX_H3 {
-        v.push(MINIMAX_H3_TURBO_LORA);
     }
     v
 }
