@@ -5,7 +5,7 @@ import { ChevronDown, Download, Layers } from "lucide-react";
 import { useState } from "react";
 import { api } from "../lib/api";
 import { native } from "../lib/native";
-import { CATALOG_MODELS, modelLabel } from "../lib/models";
+import { CATALOG_MODELS, downloadQuestion, modelLabel } from "../lib/models";
 import { openModelSetup, refreshStatus, toastError, toastInfo, useStore } from "../lib/store";
 
 type Entry = { id: string; display_name: string; model: string; source: string; installed: boolean };
@@ -47,7 +47,7 @@ export function ModelPicker() {
     const { name } = modelLabel(p);
     try {
       if (!p.installed) {
-        if (!(await native.confirm(`${name} is not downloaded yet. Download it now? Kokon Modal switches to it when the download is done.`, `Download ${name}`))) return;
+        if (!(await native.confirm(downloadQuestion(p.id, name), `Download ${name}`))) return;
         await download(p);
         return;
       }

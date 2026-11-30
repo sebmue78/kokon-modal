@@ -107,8 +107,15 @@ pub const FIBO2_EDIT_PROFILE_ID: &str = "fibo-2.0-edit-turbo";
 /// its 8-step LoRA does not work in the engine (`catalog::sensenova_files`).
 pub const SENSENOVA_U16: &str = "sensenova-u1.6";
 pub const SENSENOVA_PROFILE_ID: &str = "sensenova-u1.6";
+/// Fork: MiniMax H3 (MiniMaxAI/MiniMax-H3), a video model, for still images: the engine makes the fewest
+/// frames it can (5) and the first one is the image (`sdcpp::ImgGenRequest::as_video_still`). The pruned
+/// first/last-frame model with its own Qwen3-VL 32B text encoder and video VAE (`catalog::MINIMAX_H3_DOWNLOADS`).
+/// Experimental and untested by Kokon's team: MiniMax's licence excludes the EU, the UK, South Korea and the
+/// USA, and the app says so before the download (nothing is blocked: users check the terms themselves).
+pub const MINIMAX_H3: &str = "minimax-h3";
+pub const MINIMAX_H3_PROFILE_ID: &str = "minimax-h3";
 /// Models from the catalog besides Qwen-Image 2.1, in the order Settings lists them.
-pub const EXTRA_CATALOG_PROFILES: &[&str] = &[QWEN_F16_PROFILE_ID, OMNI_PROFILE_ID, FLUX3_PROFILE_ID, FIBO2_DEV_PROFILE_ID, FIBO2_EDIT_PROFILE_ID, KREA2_PROFILE_ID, MOSS_PROFILE_ID, JUGGERNAUT_PROFILE_ID, SENSENOVA_PROFILE_ID];
+pub const EXTRA_CATALOG_PROFILES: &[&str] = &[QWEN_F16_PROFILE_ID, OMNI_PROFILE_ID, FLUX3_PROFILE_ID, FIBO2_DEV_PROFILE_ID, FIBO2_EDIT_PROFILE_ID, KREA2_PROFILE_ID, MOSS_PROFILE_ID, JUGGERNAUT_PROFILE_ID, SENSENOVA_PROFILE_ID, MINIMAX_H3_PROFILE_ID];
 
 /// Where the text encoder's weights live. Compute always runs on the selected GPU except
 /// for `Cpu`, which also computes on the CPU (slow for image editing, measured ~35×).
@@ -376,6 +383,23 @@ impl RecommendedSettings {
             underscore_image_tags: false,
             cfg_scale: 4.0,
             layout: crate::layout::LayoutStyle::Words,
+        }
+    }
+
+    /// Fork: MiniMax H3 for a still image, as leejet's ComfyUI workflow for it runs (res_multistep, 20 steps,
+    /// CFG 1: the model is CFG-distilled) with the engine's flow shift (12) and schedule. Sizes a multiple of
+    /// 32 (its VAE); MiniMax trains up to 2K. Not measured by Kokon's team (licence, `MINIMAX_H3`): the tiers
+    /// are a guess around 1 MP, where its video presets are, up to 1.5K. Text to image only.
+    pub fn minimax_h3() -> Self {
+        Self {
+            sampler: "res_multistep".into(),
+            area_fast: 1024 * 1024,
+            area_balanced: 1280 * 1280,
+            area_quality: 1536 * 1536,
+            max_side: 2048,
+            steps: 20,
+            cfg_scale: 1.0,
+            ..Self::sensenova_u16()
         }
     }
 
@@ -649,6 +673,32 @@ impl ModelProfile {
         }
     }
 
+    /// Fork: MiniMax H3 for a hardware preset: the one 4-bit model there is of it (11.4 GB), its 32B text
+    /// encoder (18.2 GB) and the video VAE (5.2 GB); auto-fit places them (`renders_stills_from_video`).
+    pub fn minimax_h3(sdcpp_dir: &Path) -> Self {
+        use crate::catalog::{MINIMAX_H3_Q4_K_M, MINIMAX_H3_TEXT_ENCODER, MINIMAX_H3_VAE};
+        Self {
+            id: MINIMAX_H3_PROFILE_ID.into(),
+            display_name: "MiniMax H3 Q4_K_M (text to image, experimental)".into(),
+            model: MINIMAX_H3.into(),
+            source: ProfileSource::Official,
+            scan_dir: None,
+            diffusion_model: MINIMAX_H3_Q4_K_M.path(sdcpp_dir),
+            vae: MINIMAX_H3_VAE.path(sdcpp_dir),
+            text_encoder: MINIMAX_H3_TEXT_ENCODER.path(sdcpp_dir),
+            vision_projector: None,
+            tokenizer: None,
+            backend_args: vec![],
+            recommended_settings: RecommendedSettings::minimax_h3(),
+            capabilities: ProfileCapabilities::text_to_image_only(),
+        }
+    }
+
+    /// Fork: a video model makes the image (MiniMax H3): sd-server's vid_gen, the first of its frames.
+    pub fn renders_stills_from_video(&self) -> bool {
+        self.model == MINIMAX_H3
+    }
+
     /// Fork: one file holds the whole model (SenseNova U1.6): no separate VAE or text encoder, so
     /// none is passed to the engine (empty paths).
     pub fn all_in_one(&self) -> bool {
@@ -764,16 +814,17 @@ impl ModelProfile {
             MOSS_PROFILE_ID => Some(Self::moss(sdcpp_dir, preset)),
             JUGGERNAUT_PROFILE_ID => Some(Self::juggernaut_moss_turbo(sdcpp_dir, preset)),
             SENSENOVA_PROFILE_ID => Some(Self::sensenova_u16(sdcpp_dir, preset)),
+            MINIMAX_H3_PROFILE_ID => Some(Self::minimax_h3(sdcpp_dir)),
             _ => None,
         }
     }
 
     /// Fork: the engine can write Prompt+ prompts with this model's text encoder (Qwen3-VL: every model
-    /// but MOSS-Image and Juggernaut Moss, whose Qwen3.5 it cannot run as a writer, and SenseNova, whose
-    /// text side the engine does not run). Prompt+ for the others borrows another installed model's
-    /// ([`AppConfig::prompt_writer`]).
+    /// but MOSS-Image and Juggernaut Moss, whose Qwen3.5 it cannot run as a writer, SenseNova, whose
+    /// text side the engine does not run, and MiniMax H3, whose 32B encoder is MiniMax's own variant).
+    /// Prompt+ for the others borrows another installed model's ([`AppConfig::prompt_writer`]).
     pub fn writes_prompts(&self) -> bool {
-        !matches!(self.model.as_str(), MOSS_IMAGE_SFT | JUGGERNAUT_MOSS_TURBO | SENSENOVA_U16)
+        !matches!(self.model.as_str(), MOSS_IMAGE_SFT | JUGGERNAUT_MOSS_TURBO | SENSENOVA_U16 | MINIMAX_H3)
     }
 
     /// Fork: every file this profile needs is there.
@@ -1079,6 +1130,7 @@ pub fn model_name(model: &str) -> String {
         MOSS_IMAGE_SFT => "MOSS-Image".into(),
         JUGGERNAUT_MOSS_TURBO => "Juggernaut Moss Turbo".into(),
         SENSENOVA_U16 => "SenseNova U1.6".into(),
+        MINIMAX_H3 => "MiniMax H3".into(),
         QWEN_IMAGE_21 | "" => "Qwen-Image 2.1".into(),
         QWEN_OMNI => "Qwen-Image 2.1 Uncensored Omni".into(),
         other => other.into(),
