@@ -6,7 +6,8 @@ import { useState } from "react";
 import { api } from "../lib/api";
 import { native } from "../lib/native";
 import { CATALOG_MODELS, modelLabel } from "../lib/models";
-import { openModelSetup, refreshStatus, toastError, toastInfo, useStore } from "../lib/store";
+import { getState, openModelSetup, refreshStatus, toastError, toastInfo, useStore } from "../lib/store";
+import { preloadModel } from "../lib/logic";
 
 type Entry = { id: string; display_name: string; model: string; source: string; installed: boolean };
 
@@ -53,10 +54,15 @@ export function ModelPicker() {
       }
       setSwitching(true);
       await api.useModels(id);
-      toastInfo(`${name} is loading. The first image takes a little longer.`);
       refreshStatus();
-      // Load the new model right away (in the background), so the next image does not wait for it.
-      api.startBackend().then(refreshStatus, toastError);
+      // Load the new model right away (in the background), so the next image does not wait for it; not when
+      // Prompt+ first loads another model to write the prompt (it would be unloaded again unused).
+      if (preloadModel(p.writes_prompts, getState().composer.enhance)) {
+        toastInfo(`${name} is loading. The first image takes a little longer.`);
+        api.startBackend().then(refreshStatus, toastError);
+      } else {
+        toastInfo(`${name} loads with the next image, after Prompt+ has written the prompt.`);
+      }
     } catch (e) {
       toastError(e);
     } finally {

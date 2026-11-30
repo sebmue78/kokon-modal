@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { installTarget } from "./logic";
+import { installTarget, preloadModel } from "./logic";
 import {
   lorasFor,
   toggleModelLora,
@@ -853,5 +853,14 @@ describe("more like this", () => {
   it("is for text-to-image results only", () => {
     expect(moreLikeThisRequest({ ...g, mode: "edit" } as GenerationRecord)).toBeNull();
     expect(moreLikeThisRequest({ ...g, request: null } as unknown as GenerationRecord)).toBeNull();
+  });
+});
+
+describe("preloadModel", () => {
+  it("loads a model ahead unless Prompt+ will first load a borrowed writer", () => {
+    expect(preloadModel(true, true)).toBe(true);
+    expect(preloadModel(undefined, true)).toBe(true);
+    expect(preloadModel(false, false)).toBe(true);
+    expect(preloadModel(false, true)).toBe(false);
   });
 });
