@@ -10,7 +10,7 @@ import { useSyncExternalStore } from "react";
 import { markFresh } from "../components/Cocoon";
 import { api, ApiError, setPrivateInputs, subscribe, urls } from "./api";
 import { sketchPng } from "./layout";
-import { activeLoras, layoutRatio, lorasFor, buildRequest, composing, emptyComposer, goneVersions, isGenericName, macEngineDefaultDue, needsPrompt, newKey, pageOutdated, persistentAdvanced, refFromGen, refFromInput, reviewRequest, stageFitsPreview, starPromptDue, timelineLinks, typedWords, undoTarget, versionLabels, wantsPromptReview, type CompareMode, type Composer, type Ref } from "./logic";
+import { activeLoras, preloadModel, layoutRatio, lorasFor, buildRequest, composing, emptyComposer, goneVersions, isGenericName, macEngineDefaultDue, needsPrompt, newKey, pageOutdated, persistentAdvanced, refFromGen, refFromInput, reviewRequest, stageFitsPreview, starPromptDue, timelineLinks, typedWords, undoTarget, versionLabels, wantsPromptReview, type CompareMode, type Composer, type Ref } from "./logic";
 import { keepLabsIn, labsChanged, labSources, loadLab, type LabStore } from "./layerDoc";
 import type { AppErrorBody, GenerationRecord, GenerationRequest, InputRecord, JobView, LoraItem, MacBenchState, ServerState, StatusResponse } from "./types";
 
@@ -583,7 +583,19 @@ export async function afterStartScreens() {
   } catch {
     // It can wait for the next start; the model still loads.
   }
-  api.startBackend().then(refreshStatus, () => refreshStatus());
+  await preloadActiveModel();
+}
+
+/** Loads the model in use in the background, so the next image starts at once; not when Prompt+ would unload it
+ * again for a borrowed prompt writer (`preloadModel`). */
+export async function preloadActiveModel(st?: StatusResponse | null) {
+  try {
+    const s = st ?? (await api.status());
+    if (!preloadModel(s.profile.writes_prompts, getState().composer.enhance)) return refreshStatus();
+  } catch {
+    // Unknown: load it, as before.
+  }
+  return api.startBackend().then(refreshStatus, () => refreshStatus());
 }
 
 export async function refreshStatus() {

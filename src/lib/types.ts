@@ -284,9 +284,9 @@ export interface StatusResponse {
     upscale?: boolean | null;
   };
   /** Fork: `layout` says how the model in use follows a Layout. */
-  profile: { id: string; display_name: string; source: ProfileSource; model?: string; layout?: import("./layout").LayoutStyle; reference_edits?: boolean };
+  profile: { id: string; display_name: string; source: ProfileSource; model?: string; layout?: import("./layout").LayoutStyle; reference_edits?: boolean; writes_prompts?: boolean };
   /** Fork: every model to choose from, and whether all its files are there. */
-  profiles?: { id: string; display_name: string; model: string; source: ProfileSource; installed: boolean }[];
+  profiles?: { id: string; display_name: string; model: string; source: ProfileSource; installed: boolean; writes_prompts?: boolean }[];
   gpu: { name: string; vendor: string; unified: boolean; memory_total_mib: number; memory_used_mib: number; memory_free_mib: number; driver_version: string } | null;
   active_job: JobView | null;
   queue: { queued: number; jobs: JobView[] };

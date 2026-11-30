@@ -53,6 +53,14 @@ export interface Composer {
 }
 
 /** A preset name from any version: older ones also had "turbo" (now Fast) and "ultra" (now Quality). */
+/** Fork: whether to load the image model ahead of the next image. Not when Prompt+ is on and the model borrows
+ * another model's prompt writer (SenseNova, Juggernaut Moss, MOSS-Image): the next image loads the writer first,
+ * so a preloaded image model would be unloaded unused and loaded again (a 20 GB SenseNova from a hard disk:
+ * over 7 minutes, RTX 3090 PC, 2026-11-30). */
+export function preloadModel(writesPrompts: boolean | undefined, enhance: boolean): boolean {
+  return writesPrompts !== false || !enhance;
+}
+
 export function normalizeQuality(q: unknown, fallback: Quality = "fast"): Quality {
   if (q === "fast" || q === "balanced" || q === "quality") return q;
   if (q === "turbo") return "fast";

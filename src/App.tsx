@@ -7,7 +7,7 @@ import { native } from "./lib/native";
 import { inBrowser, isNarrow, useNarrow } from "./lib/platform";
 import { macEngineDefaultDue } from "./lib/logic";
 import {
-  addExampleProjects, closeStarPrompt, loadProjects, dismissToast, getState, initStarPrompt, redoVersion, refreshLoras, refreshStatus, selectItem, setState, startEvents, startTour, submitComposer, toastError, toastInfo, turnOnMacEngine, undoVersion, useStore,
+  addExampleProjects, closeStarPrompt, loadProjects, dismissToast, preloadActiveModel, getState, initStarPrompt, redoVersion, refreshLoras, refreshStatus, selectItem, setState, startEvents, startTour, submitComposer, toastError, toastInfo, turnOnMacEngine, undoVersion, useStore,
 } from "./lib/store";
 import { Composer, importPaths, uploadFiles } from "./components/Composer";
 import { Login } from "./components/Login";
@@ -186,7 +186,7 @@ export default function App() {
           }, () => {});
         // Preload the model so the first generation starts immediately (on the Mac engine when it was just switched
         // on). After What's new instead (afterStartScreens): not a file or engine about to be replaced.
-        if (cfg.setupComplete && !whatsNew && st && st.server.state === "stopped") api.startBackend().then(refreshStatus, () => refreshStatus());
+        if (cfg.setupComplete && !whatsNew && st && st.server.state === "stopped") preloadActiveModel(st);
       } catch (e) {
         setBoot(String(e));
       }
