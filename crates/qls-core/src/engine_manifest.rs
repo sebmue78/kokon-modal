@@ -11,8 +11,10 @@ use serde::{Deserialize, Serialize};
 
 use crate::catalog::{self, EngineManifest};
 
-/// Published from the repository's default branch.
-pub const MANIFEST_URL: &str = "https://raw.githubusercontent.com/GabrieleLozupone/kokon/master/engine.json";
+/// Published from Kokon Modal's own default branch. Kokon Modal maintains its own engine, so it
+/// must not follow the original Kokon's `engine.json`: an engine release there is untested with
+/// the fork's extra models and would otherwise reach every Kokon Modal install on its own.
+pub const MANIFEST_URL: &str = "https://raw.githubusercontent.com/sebmue78/kokon-modal/master/engine.json";
 /// How old the cached manifest may get before it is fetched again (2.5 days).
 pub const CHECK_EVERY: Duration = Duration::from_secs(60 * 3600);
 /// How often the service looks at the cache's age.
@@ -82,5 +84,18 @@ pub async fn run(app_version: &'static str) {
     loop {
         check(app_version, false).await;
         tokio::time::sleep(WAKE_EVERY).await;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Kokon Modal ships its own engine updates. Merging upstream Kokon must not point the app
+    /// back at the original repository's `engine.json` or issue tracker.
+    #[test]
+    fn manifest_and_issues_come_from_the_fork() {
+        assert!(MANIFEST_URL.starts_with("https://raw.githubusercontent.com/sebmue78/kokon-modal/"), "{MANIFEST_URL}");
+        assert!(catalog::ISSUES_URL.starts_with("https://github.com/sebmue78/kokon-modal/"), "{}", catalog::ISSUES_URL);
     }
 }
