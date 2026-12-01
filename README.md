@@ -35,6 +35,10 @@ Kokon Modal is built on [Kokon](https://github.com/GabrieleLozupone/kokon) by
 the gallery and the Mac engine are his work. This fork adds more models and what they need. Kokon
 Modal shows this on its welcome and setup screens and in Settings, with a link to the original.
 
+Since 1.0 Kokon Modal builds its own engine, in [sebmue78/stable-diffusion.cpp](https://github.com/sebmue78/stable-diffusion.cpp)
+(branch `kokon-next`): current upstream stable-diffusion.cpp with Kokon's patches carried over, for
+Windows (CUDA, Vulkan), Linux and macOS 15+. It updates through this repository's `engine.json`, not Kokon's.
+
 If Kokon is useful to you, [support its author](https://kokon.app/support/).
 
 ## Models

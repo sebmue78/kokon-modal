@@ -1,57 +1,30 @@
-import { AppWindow, CircleAlert, CirclePlay, Cpu, FolderTree, Images, Layers, LayoutTemplate } from "lucide-react";
+import { AppWindow, CircleAlert, CirclePlay, Cpu, Layers } from "lucide-react";
 import { useEffect, useState } from "react";
 import { api } from "../lib/api";
 import { formatBytes, installProgress, installStep, installTimeLeft, modelChoiceUi, modelOfferDue, whatsNewDue as due } from "../lib/logic";
 import { afterStartScreens, refreshStatus, setState, toastError, useStore } from "../lib/store";
 import type { GpuBackend, InstallItem, InstallStatus, ModelsStatus } from "../lib/types";
 import { native } from "../lib/native";
-import { VIDEOS } from "../lib/videos";
 import { KokonMark } from "./Welcome";
 
 /** The release these notes describe. Shown once to people updating from an earlier version. */
-export const WHATS_NEW_VERSION = "0.12.1";
+export const WHATS_NEW_VERSION = "1.0";
 
 const NEWS = [
   {
-    icon: LayoutTemplate,
-    title: "Layout: say where things go",
-    text: "For a new image, Layout (next to the aspect ratio) opens a canvas in the image's shape: draw rectangles, outlines point by point or freehand, and write in each what goes there. Paint area has the same tools for a photo you edit, next to Kokon's new Colours. FLUX.3 reads the areas directly, Qwen-Image 2.1 and Fibo 2.0 Dev follow them as a sketch, Krea 2 and MOSS-Image get the positions in words.",
+    icon: Cpu,
+    title: "A new engine, built by Kokon Modal",
+    text: "Kokon Modal now builds its own engine from current stable-diffusion.cpp, with Kokon's patches carried over. On an RTX 3090 an image takes 11 instead of 12 seconds, the first one after start 16 instead of 23, an edit 16 instead of 19, and Prompt+ writes a little faster. Download it below, once.",
   },
   {
     icon: Layers,
-    title: "More models: FLUX.3, Fibo 2.0, Krea 2 and MOSS-Image",
-    text: "Kokon Modal adds FLUX.3 Image Klein, Fibo 2.0 (Dev and the fast Edit Turbo), Krea 2 Turbo and MOSS-Image SFT next to Qwen-Image 2.1: pick one in the model menu at the top, which also downloads it the first time. FLUX.3 and Fibo edit and combine photos like Qwen; Krea 2 and MOSS make new images from text and do brushed changes and Expand.",
+    title: "New model: MiniMax H3 Image (experimental)",
+    text: "Large, detailed new images from text at 4 to 9 MP in 6 steps. Untested: MiniMax's licence does not allow its use in the European Union, the United Kingdom, South Korea or the USA, so the Kokon Modal team has not run it. Kokon Modal blocks nothing: check the licence and whether you may use it where you are before you choose it in the model menu.",
   },
   {
     icon: AppWindow,
-    title: "Its own app, based on Kokon 0.12.1",
-    text: "Kokon Modal installs next to Kokon with its own folders, models and settings, so both can run at the same time. It is built on Kokon by Gabriele Lozupone and now includes Kokon 0.12.1 (the Layers lab, Colours in Paint area, More like this).",
-  },
-  {
-    icon: Images,
-    title: "More like this",
-    text: "Under a new image, More like this makes another one from it: Subtle keeps the picture and changes the details, Strong keeps the idea and changes more. Regenerate still starts from scratch.",
-  },
-  {
-    icon: Layers,
-    title: "Redraw at this size",
-    text: "In the Layers lab, an object made bigger with the corner handle can be drawn again at its new size, so it stays sharp. The stretched version stays under Versions.",
-    video: VIDEOS.update012.url,
-  },
-  {
-    icon: Cpu,
-    title: "The GPU is freed when Kokon Modal is idle",
-    text: "After 10 idle minutes the model leaves the GPU even with a Kokon Modal window or browser tab open, so other programs can use it. It loads again with the next image.",
-  },
-  {
-    icon: FolderTree,
-    title: "A folder for each project",
-    text: "Settings → General → A folder for each project: new images are saved in a folder named after their project instead of one folder per day. Off unless you turn it on.",
-  },
-  {
-    icon: CircleAlert,
-    title: "Smaller fixes",
-    text: "The time saved in an image's file is local time (it was an hour early in Europe), and when Kokon Modal cannot start its service it says why, for example a processor without AVX.",
+    title: "Kokon Modal 1.0",
+    text: "Version numbers now count Kokon Modal's own releases. The app is still built on Kokon by Gabriele Lozupone, with SenseNova U1.6, FLUX.3, Fibo 2.0, Krea 2 and MOSS-Image next to Qwen-Image 2.1.",
   },
 ];
 

@@ -30,6 +30,9 @@ pub enum FileKind {
 /// engine of another release (files present, marker missing or different) is updated. A newer
 /// release published in the engine manifest replaces these at runtime ([`engine_tag`]).
 pub const ENGINE_TAG: &str = "kokon-1013-1814814";
+/// Kokon Modal's stable-diffusion.cpp fork: its own engine builds since 1.0 (upstream plus Kokon's
+/// patches, `.github/workflows/kokon.yml` on branch `kokon-next`). Manifest releases must come from here.
+pub const ENGINE_REPO: &str = "https://github.com/sebmue78/stable-diffusion.cpp";
 /// File in an engine's folder naming the release it was extracted from.
 pub const ENGINE_MARKER: &str = "kokon-engine.txt";
 
@@ -355,8 +358,8 @@ pub fn apply_engine_release(m: &EngineManifest, app_version: &str) -> Result<boo
     let leak = |s: String| -> &'static str { Box::leak(s.into_boxed_str()) };
     let tag = leak(k.tag.clone());
     let commit = k.tag.rsplit('-').next().unwrap_or_default();
-    let release = format!("https://github.com/GabrieleLozupone/stable-diffusion.cpp/releases/download/{}/", k.tag);
-    let page = leak(format!("https://github.com/GabrieleLozupone/stable-diffusion.cpp/releases/tag/{}", k.tag));
+    let release = format!("{ENGINE_REPO}/releases/download/{}/", k.tag);
+    let page = leak(format!("{ENGINE_REPO}/releases/tag/{}", k.tag));
     let prefix = format!("sd-kokon-{commit}-bin-");
     let build = |a: &ManifestAsset, base: Download, folder: &str| -> Result<Download, String> {
         let file = a
@@ -1554,7 +1557,7 @@ mod tests {
 
     fn manifest(n: u32) -> EngineManifest {
         let asset = |f: &str| ManifestAsset {
-            url: format!("https://github.com/GabrieleLozupone/stable-diffusion.cpp/releases/download/kokon-{n}-abcdef0/sd-kokon-abcdef0-bin-{f}.zip"),
+            url: format!("{ENGINE_REPO}/releases/download/kokon-{n}-abcdef0/sd-kokon-abcdef0-bin-{f}.zip"),
             size: 1,
             sha256: "0".repeat(64),
         };
@@ -1603,8 +1606,8 @@ mod tests {
         // Only that release's downloads in the fork, with a real hash; any bad build rejects it all.
         assert!(apply_engine_release(&edit(1101, |k| k.win_cuda.url = "https://example.com/sd.zip".into()), "0.10.0").is_err());
         assert!(apply_engine_release(&edit(1101, |k| k.macos.sha256 = "xyz".into()), "0.10.0").is_err());
-        let other_commit = "https://github.com/GabrieleLozupone/stable-diffusion.cpp/releases/download/kokon-1101-abcdef0/sd-kokon-1234567-bin-win-vulkan-x64.zip";
-        assert!(apply_engine_release(&edit(1101, |k| k.linux_vulkan.url = other_commit.into()), "0.10.0").is_err(), "another commit's build");
+        let other_commit = format!("{ENGINE_REPO}/releases/download/kokon-1101-abcdef0/sd-kokon-1234567-bin-win-vulkan-x64.zip");
+        assert!(apply_engine_release(&edit(1101, |k| k.linux_vulkan.url = other_commit), "0.10.0").is_err(), "another commit's build");
         assert!(apply_engine_release(&edit(1101, |k| k.tag = "master-1101-abcdef0".into()), "0.10.0").is_err());
         assert_eq!(engine_tag(), "kokon-1100-abcdef0", "a bad manifest keeps the last good release");
         // An app that pins a newer engine drops an older manifest release.

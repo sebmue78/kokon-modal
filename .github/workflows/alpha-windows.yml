@@ -298,6 +298,9 @@ jobs:
             CC BY-NC 4.0, non-commercial only)
           - **Krea 2 Turbo** (12.9B, 8 steps, up to 2K; Krea 2 Community License)
           - **MOSS-Image SFT** (5B, 20 steps with CFG and negative prompts; Apache-2.0)
+          - **SenseNova U1.6** (8B MoT, 50 steps with CFG 4, about 4 MP; Apache-2.0)
+          - **MiniMax H3 Image** (experimental, untested; 4 to 9 MP, 6 steps; MiniMax H3 Image Community License:
+            not for use in the EU, the UK, South Korea or the USA, check the terms before using it)
 
           Krea 2 and MOSS make images from text and do brushed changes and Expand as plain inpainting. Each model
           downloads its files the first time it is chosen in the model menu, and each has its own LoRAs: load a LoRA
@@ -309,7 +312,9 @@ jobs:
             Models are downloaded again for Kokon Modal, or point it at Kokon's files with Settings → Models → Use my own files.
           - Updates: Kokon Modal checks this repository once a day and installs a new version in one click (it can be
             turned off in Settings → General).
-          - Versions: Kokon's version with a build number (0.12.1024 = Kokon 0.12.1, build 24).
+          - Versions: since 1.0 Kokon Modal's own count with a build number (1.0.1039 = 1.0, build 39); up to 0.12 they
+            followed Kokon's (0.12.1024 = Kokon 0.12.1, build 24).
+          - Engine: Kokon Modal's own build of stable-diffusion.cpp (github.com/sebmue78/stable-diffusion.cpp).
 
           SHA-256:
           EOF
