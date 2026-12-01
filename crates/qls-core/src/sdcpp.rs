@@ -140,6 +140,16 @@ impl ImgGenRequest {
         self.batch_count = 1;
     }
 
+    /// Fork: drops what the server does not take. The one-context engine rejects `image_preprocess` and
+    /// `ref_image_args`; it fits inputs to the model's own rules, which keep Kokon's planned sizes (init and
+    /// mask already have the working size, references are scaled to its area).
+    pub fn adapt_to(&mut self, caps: &Capabilities) {
+        if caps.kokon_api >= 2 {
+            self.image_preprocess.clear();
+            self.ref_image_args = None;
+        }
+    }
+
     /// The endpoint this request goes to.
     pub fn endpoint(&self) -> &'static str {
         if self.video_frames.is_some() { "vid_gen" } else { "img_gen" }
@@ -234,6 +244,10 @@ pub struct Capabilities {
     /// The server's own name when it is not sd-server: `kokon-engine-mac` (Kokon's Mac engine).
     #[serde(default)]
     pub engine: String,
+    /// Fork: 2 from the one-context engine (sebmue78/stable-diffusion.cpp, kokon-next), which rejects
+    /// `image_preprocess` and `ref_image_args` and applies each model's own input rules; 0 before.
+    #[serde(default)]
+    pub kokon_api: u32,
 }
 
 impl Capabilities {
@@ -1149,5 +1163,17 @@ mod tests {
         assert!(!caps.supports_img_gen() && caps.makes_images() && caps.img_feature("lora") && caps.img_feature("cancel_generating"));
         let both: Capabilities = serde_json::from_str(r#"{"supported_modes":["img_gen","vid_gen"],"features_by_mode":{"img_gen":{"lora":false},"vid_gen":{"lora":true}}}"#).unwrap();
         assert!(!both.img_feature("lora"), "img_gen's features when it makes images");
+    }
+
+    #[test]
+    fn one_context_engine_gets_no_preprocess_rules() {
+        let mut r = ImgGenRequest { image_preprocess: vec!["target=ref,mode=none".into()], ref_image_args: Some("resize_before_vae=false".into()), ..Default::default() };
+        r.adapt_to(&Capabilities::default());
+        assert_eq!(r.image_preprocess.len(), 1, "older engines keep them");
+        let caps: Capabilities = serde_json::from_str(r#"{"kokon_api":2}"#).unwrap();
+        r.adapt_to(&caps);
+        assert!(r.image_preprocess.is_empty() && r.ref_image_args.is_none());
+        let v = serde_json::to_value(&r).unwrap();
+        assert!(v.get("ref_image_args").is_none_or(|x| x.is_null()) && v["image_preprocess"].as_array().is_none_or(|a| a.is_empty()));
     }
 }

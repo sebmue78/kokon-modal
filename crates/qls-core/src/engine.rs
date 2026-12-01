@@ -1619,6 +1619,8 @@ impl Engine {
                 sd_req.lora = lora::request_entries(&loras);
             }
 
+            sd_req.adapt_to(&caps);
+
             // 5. Submit and follow.
             let mut lines = self.server.subscribe_lines();
             let detailed = self.server.status().owned;
