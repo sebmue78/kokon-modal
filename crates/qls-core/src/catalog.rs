@@ -11,8 +11,9 @@ use serde::Serialize;
 
 use crate::config::{GpuBackend, TextEncoderPlacement};
 
-/// Where users report broken download links. Set before publishing the repository.
-pub const ISSUES_URL: &str = "https://github.com/GabrieleLozupone/kokon/issues/new";
+/// Where users report broken download links: Kokon Modal's own tracker, so reports about the fork
+/// do not land with the original Kokon.
+pub const ISSUES_URL: &str = "https://github.com/sebmue78/kokon-modal/issues/new";
 
 /// Folder under the stable-diffusion.cpp folder that holds the Qwen weights.
 pub const MODEL_SUBDIR: &str = "models/qwen21";
