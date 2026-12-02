@@ -1495,6 +1495,18 @@ impl AppConfig {
     }
 
     /// Why the inference server cannot start: the engine or a model file is missing.
+    /// The active model cannot run on the chosen engine. MiniMax H3 Image on Vulkan: the driver reset
+    /// the card ("device lost") at the first step (Kokon Modal 1.0, RTX 3090, Windows 11), as in
+    /// upstream's open reports of H3 on Vulkan.
+    pub fn engine_error(&self) -> Option<AppError> {
+        (self.gpu_backend == GpuBackend::Vulkan && self.profile().id == MINIMAX_H3_PROFILE_ID).then(|| {
+            AppError::invalid(
+                "MiniMax H3 Image does not run on the Vulkan engine yet. Choose another model, or on an NVIDIA card \
+                 switch to the CUDA engine (Settings → Models → Set up models…).",
+            )
+        })
+    }
+
     pub fn missing_files_error(&self) -> Option<AppError> {
         let exe = self.server_exe();
         if !exe.is_file() && self.uses_mac_engine() {
@@ -2267,4 +2279,16 @@ mod tests {
         expected.flash_attention = sent.flash_attention;
         assert_eq!(sent, expected, "only the app setting changed");
     }
+    #[test]
+    fn minimax_h3_is_refused_on_vulkan() {
+        let mut c = AppConfig::default();
+        c.active_profile = MINIMAX_H3_PROFILE_ID.into();
+        c.gpu_backend = GpuBackend::Cuda;
+        assert!(c.engine_error().is_none());
+        c.gpu_backend = GpuBackend::Vulkan;
+        assert!(c.engine_error().is_some_and(|e| e.message.contains("Vulkan")));
+        c.active_profile = OFFICIAL_PROFILE_ID.into();
+        assert!(c.engine_error().is_none());
+    }
+
 }

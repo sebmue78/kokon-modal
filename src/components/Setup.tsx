@@ -669,7 +669,8 @@ export function Setup() {
                   : `Use the ${chosen.label} preset`}
             </button>
           )}
-          {(ready || presetInstalled) && !running && (
+          {/* Another engine chosen but not installed or switched to yet: Start would keep the current one. */}
+          {(ready || presetInstalled) && !running && !(hw && hw.current_backend !== hw.backend) && (
             <button className={`btn big ${presetInstalled ? "primary" : ""}`} disabled={!ready || checking} onClick={start}>
               {setupDone ? "Done" : "Start"}
             </button>

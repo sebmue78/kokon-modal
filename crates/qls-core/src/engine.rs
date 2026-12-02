@@ -871,6 +871,9 @@ impl Engine {
         if let Some(e) = self.config().missing_files_error() {
             return Err(e);
         }
+        if let Some(e) = self.config().engine_error() {
+            return Err(e);
+        }
         if let Some(seed) = request.seed
             && seed < 0
         {
