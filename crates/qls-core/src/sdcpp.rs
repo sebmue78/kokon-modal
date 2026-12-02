@@ -4,6 +4,7 @@
 //! against examples/server (api.md, routes_sdcpp.cpp, async_jobs.h) at commit 3f8527a:
 //!   GET  /sdcpp/v1/capabilities
 //!   POST /sdcpp/v1/img_gen            -> 202 {id, kind, status, created, poll_url}
+//!   POST /sdcpp/v1/vid_gen            -> 202 the same (fork: MiniMax H3 stills, `ImgGenRequest::video_frames`)
 //!   GET  /sdcpp/v1/jobs/{id}          -> {status: queued|generating|completed|failed|cancelled, ...}
 //!   POST /sdcpp/v1/jobs/{id}/cancel   -> 200, or 409 while generating (not interruptible)
 //!   POST /sdcpp/v1/upscale            -> 200 {images, upscaler, scale, width, height} (sync ESRGAN)
@@ -116,6 +117,43 @@ pub struct ImgGenRequest {
     pub output_format: String,
     /// We write our own metadata after post-processing.
     pub embed_image_metadata: bool,
+    /// Fork: a video model makes the image (MiniMax H3): sent to `/sdcpp/v1/vid_gen` with this many
+    /// frames, and the first frame is the image (`JobResult::into_images`). None: `/sdcpp/v1/img_gen`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub video_frames: Option<u32>,
+    /// Fork: vid_gen's container quality (0–100); with `video_frames` only.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub output_compression: Option<u32>,
+}
+
+/// Fork: MiniMax H3 is a video model: 5 frames are the fewest it makes (its frame counts are 5 + 17k,
+/// sd.cpp docs/minimax_h3.md). The first one is the image.
+pub const STILL_VIDEO_FRAMES: u32 = 5;
+
+impl ImgGenRequest {
+    /// Fork: asks a video model for the fewest frames it makes, as animated WebP at the best quality the
+    /// engine writes (libwebp quality 100), one result per job (the first frame is the image).
+    pub fn as_video_still(&mut self) {
+        self.video_frames = Some(STILL_VIDEO_FRAMES);
+        self.output_format = "webp".into();
+        self.output_compression = Some(100);
+        self.batch_count = 1;
+    }
+
+    /// Fork: drops what the server does not take. The one-context engine rejects `image_preprocess` and
+    /// `ref_image_args`; it fits inputs to the model's own rules, which keep Kokon's planned sizes (init and
+    /// mask already have the working size, references are scaled to its area).
+    pub fn adapt_to(&mut self, caps: &Capabilities) {
+        if caps.kokon_api >= 2 {
+            self.image_preprocess.clear();
+            self.ref_image_args = None;
+        }
+    }
+
+    /// The endpoint this request goes to.
+    pub fn endpoint(&self) -> &'static str {
+        if self.video_frames.is_some() { "vid_gen" } else { "img_gen" }
+    }
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -206,14 +244,28 @@ pub struct Capabilities {
     /// The server's own name when it is not sd-server: `kokon-engine-mac` (Kokon's Mac engine).
     #[serde(default)]
     pub engine: String,
+    /// Fork: 2 from the one-context engine (sebmue78/stable-diffusion.cpp, kokon-next), which rejects
+    /// `image_preprocess` and `ref_image_args` and applies each model's own input rules; 0 before.
+    #[serde(default)]
+    pub kokon_api: u32,
 }
 
 impl Capabilities {
+    /// A feature of the mode Kokon makes images with: img_gen's, or vid_gen's on a server that only
+    /// makes video (fork: MiniMax H3 stills).
     pub fn img_feature(&self, name: &str) -> bool {
-        self.features_by_mode.get("img_gen").and_then(|f| f.get(name)).and_then(|v| v.as_bool()).unwrap_or(false)
+        let mode = if !self.supports_img_gen() && self.supports_vid_gen() { "vid_gen" } else { "img_gen" };
+        self.features_by_mode.get(mode).and_then(|f| f.get(name)).and_then(|v| v.as_bool()).unwrap_or(false)
     }
     pub fn supports_img_gen(&self) -> bool {
         self.supported_modes.iter().any(|m| m == "img_gen")
+    }
+    pub fn supports_vid_gen(&self) -> bool {
+        self.supported_modes.iter().any(|m| m == "vid_gen")
+    }
+    /// Fork: the server can make Kokon's images: img_gen, or vid_gen for a video model's stills.
+    pub fn makes_images(&self) -> bool {
+        self.supports_img_gen() || self.supports_vid_gen()
     }
     /// The server is Kokon's Mac engine (`engine-mac/`), not sd-server.
     pub fn is_mac_engine(&self) -> bool {
@@ -294,6 +346,51 @@ pub struct JobResult {
     pub images: Vec<JobImage>,
     #[serde(default)]
     pub output_format: String,
+    /// Fork: a vid_gen result is one video file (`output_format`, `mime_type`), base64.
+    #[serde(default)]
+    pub b64_json: Option<String>,
+    #[serde(default)]
+    pub mime_type: String,
+    #[serde(default)]
+    pub frame_count: u32,
+}
+
+impl JobResult {
+    /// The images of the result: img_gen's as they are; for a vid_gen result its first frame, as PNG.
+    pub fn into_images(self) -> Result<Vec<JobImage>, AppError> {
+        match self.b64_json {
+            Some(video) if self.images.is_empty() => {
+                let png = first_video_frame(&b64_decode(&video)?)?;
+                Ok(vec![JobImage { index: 0, b64_json: b64(&png) }])
+            }
+            _ => Ok(self.images),
+        }
+    }
+}
+
+/// Fork: the first frame of a video from vid_gen, as PNG: animated WebP (what Kokon asks for) or the
+/// MJPEG AVI the engine always writes (a build without libwebp). WebM would need a VP8 decoder.
+pub fn first_video_frame(bytes: &[u8]) -> Result<Vec<u8>, AppError> {
+    use image::AnimationDecoder;
+    let bad = |e: String| AppError::new(ErrorCode::GenerationFailed, "The inference server returned an unreadable video.").detail(e);
+    let riff = |kind: &[u8]| bytes.len() > 12 && &bytes[..4] == b"RIFF" && &bytes[8..12] == kind;
+    let frame: image::RgbaImage = if riff(b"WEBP") {
+        let d = image::codecs::webp::WebPDecoder::new(std::io::Cursor::new(bytes)).map_err(|e| bad(e.to_string()))?;
+        if d.has_animation() {
+            d.into_frames().next().ok_or_else(|| bad("no frames".into()))?.map_err(|e| bad(e.to_string()))?.into_buffer()
+        } else {
+            image::DynamicImage::from_decoder(d).map_err(|e| bad(e.to_string()))?.to_rgba8()
+        }
+    } else if riff(b"AVI ") {
+        // Each MJPEG frame is a whole JPEG (SOI FF D8 FF); the decoder stops at its end.
+        let at = bytes.windows(3).position(|w| w == [0xFF, 0xD8, 0xFF]).ok_or_else(|| bad("no JPEG frame in the AVI".into()))?;
+        image::load_from_memory_with_format(&bytes[at..], image::ImageFormat::Jpeg).map_err(|e| bad(e.to_string()))?.to_rgba8()
+    } else {
+        return Err(bad(format!("unknown video format ({} bytes)", bytes.len())));
+    };
+    let mut png = Vec::new();
+    image::DynamicImage::ImageRgba8(frame).write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png).map_err(|e| bad(e.to_string()))?;
+    Ok(png)
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -467,7 +564,7 @@ impl SdcppClient {
         let body = serde_json::to_vec(req).map_err(AppError::internal)?;
         let r = self
             .http
-            .post(format!("{}/sdcpp/v1/img_gen", self.base))
+            .post(format!("{}/sdcpp/v1/{}", self.base, req.endpoint()))
             .header("Content-Type", "application/json")
             .body(body)
             .timeout(Duration::from_secs(120))
@@ -771,8 +868,12 @@ mod tests {
             lora: Vec::new(),
             output_format: "png".into(),
             embed_image_metadata: false,
+            video_frames: None,
+            output_compression: None,
         };
         let v: serde_json::Value = serde_json::to_value(&req).unwrap();
+        assert!(v.get("video_frames").is_none() && v.get("output_compression").is_none());
+        assert_eq!(req.endpoint(), "img_gen");
         assert_eq!(v["width"], 1920);
         assert_eq!(v["height"], 1088);
         assert_eq!(v["sample_params"]["sample_method"], "euler");
@@ -975,5 +1076,104 @@ mod tests {
     fn version_banner() {
         assert_eq!(parse_version_banner("stable-diffusion.cpp version unknown, commit 3f8527a\nUsage: ...").unwrap(), "version unknown, commit 3f8527a");
         assert!(parse_version_banner("nothing").is_none());
+    }
+
+    /// Fork: a lossless WebP of one colour, and its VP8L chunk.
+    fn webp_of(c: [u8; 4]) -> Vec<u8> {
+        let img = image::RgbaImage::from_pixel(4, 2, image::Rgba(c));
+        let mut out = Vec::new();
+        image::codecs::webp::WebPEncoder::new_lossless(&mut out).encode(&img, 4, 2, image::ExtendedColorType::Rgba8).unwrap();
+        out
+    }
+
+    /// Fork: an animated WebP as libwebp writes it (VP8X, ANIM, one ANMF per frame).
+    fn animated_webp(frames: &[[u8; 4]]) -> Vec<u8> {
+        fn chunk(tag: &[u8], data: &[u8]) -> Vec<u8> {
+            let mut v = tag.to_vec();
+            v.extend((data.len() as u32).to_le_bytes());
+            v.extend(data);
+            if data.len() % 2 == 1 {
+                v.push(0);
+            }
+            v
+        }
+        let u24 = |n: u32| n.to_le_bytes()[..3].to_vec();
+        let mut body = b"WEBP".to_vec();
+        let mut vp8x = vec![0x12, 0, 0, 0]; // animation + alpha
+        vp8x.extend(u24(3));
+        vp8x.extend(u24(1));
+        body.extend(chunk(b"VP8X", &vp8x));
+        body.extend(chunk(b"ANIM", &[0, 0, 0, 0, 0, 0]));
+        for c in frames {
+            let vp8l = webp_of(*c)[12..].to_vec(); // the VP8L chunk of a simple WebP
+            let mut f = [u24(0), u24(0), u24(3), u24(1), u24(42)].concat();
+            f.push(0);
+            f.extend(vp8l);
+            body.extend(chunk(b"ANMF", &f));
+        }
+        let mut out = b"RIFF".to_vec();
+        out.extend((body.len() as u32).to_le_bytes());
+        out.extend(body);
+        out
+    }
+
+    fn png_colour(png: &[u8]) -> [u8; 4] {
+        image::load_from_memory_with_format(png, image::ImageFormat::Png).unwrap().to_rgba8().get_pixel(1, 1).0
+    }
+
+    #[test]
+    fn video_still_request_goes_to_vid_gen() {
+        let mut r = ImgGenRequest { prompt: "a fox".into(), width: 1024, height: 1024, batch_count: 4, output_format: "png".into(), ..Default::default() };
+        r.as_video_still();
+        assert_eq!(r.endpoint(), "vid_gen");
+        let v = serde_json::to_value(&r).unwrap();
+        assert_eq!((v["video_frames"].as_u64(), v["output_format"].as_str(), v["output_compression"].as_u64(), v["batch_count"].as_u64()), (Some(5), Some("webp"), Some(100), Some(1)));
+    }
+
+    #[test]
+    fn vid_gen_result_gives_its_first_frame() {
+        let (red, blue) = ([255, 0, 0, 255], [0, 0, 255, 255]);
+        let video = animated_webp(&[red, blue, blue]);
+        let done = serde_json::json!({"id":"job_3","status":"completed","result":{"output_format":"webp","mime_type":"image/webp","fps":24,"frame_count":3,"b64_json":b64(&video)}});
+        let j: BackendJob = serde_json::from_value(done).unwrap();
+        let r = j.result.unwrap();
+        assert_eq!((r.frame_count, r.mime_type.as_str()), (3, "image/webp"));
+        let images = r.into_images().unwrap();
+        assert_eq!(images.len(), 1);
+        // Frames are composited on the canvas (±1).
+        let near = |a: [u8; 4], b: [u8; 4]| a.iter().zip(b).all(|(x, y)| x.abs_diff(y) <= 2);
+        let first = png_colour(&b64_decode(&images[0].b64_json).unwrap());
+        assert!(near(first, red), "{first:?}");
+        // A still WebP, and the AVI of a build without libwebp (MJPEG: whole JPEGs).
+        assert!(near(png_colour(&first_video_frame(&webp_of(blue)).unwrap()), blue));
+        let mut jpeg = Vec::new();
+        image::DynamicImage::ImageRgb8(image::RgbImage::from_pixel(8, 8, image::Rgb([0, 200, 0]))).write_to(&mut std::io::Cursor::new(&mut jpeg), image::ImageFormat::Jpeg).unwrap();
+        let avi = [b"RIFF\0\0\0\0AVI LIST".to_vec(), vec![0; 40], b"00dc".to_vec(), jpeg.clone(), b"00dc".to_vec(), jpeg].concat();
+        let g = png_colour(&first_video_frame(&avi).unwrap());
+        assert!(g[1] > 180 && g[0] < 40 && g[2] < 40, "{g:?}");
+        assert!(first_video_frame(b"\x1aE\xdf\xa3 webm").is_err());
+        // img_gen results stay as they are.
+        let img: BackendJob = serde_json::from_str(r#"{"id":"j","status":"completed","result":{"images":[{"index":0,"b64_json":"iVBOR"}],"output_format":"png"}}"#).unwrap();
+        assert_eq!(img.result.unwrap().into_images().unwrap()[0].b64_json, "iVBOR");
+    }
+
+    #[test]
+    fn video_only_server_makes_images() {
+        let caps: Capabilities = serde_json::from_str(r#"{"supported_modes":["vid_gen"],"features_by_mode":{"vid_gen":{"lora":true,"cancel_generating":true}}}"#).unwrap();
+        assert!(!caps.supports_img_gen() && caps.makes_images() && caps.img_feature("lora") && caps.img_feature("cancel_generating"));
+        let both: Capabilities = serde_json::from_str(r#"{"supported_modes":["img_gen","vid_gen"],"features_by_mode":{"img_gen":{"lora":false},"vid_gen":{"lora":true}}}"#).unwrap();
+        assert!(!both.img_feature("lora"), "img_gen's features when it makes images");
+    }
+
+    #[test]
+    fn one_context_engine_gets_no_preprocess_rules() {
+        let mut r = ImgGenRequest { image_preprocess: vec!["target=ref,mode=none".into()], ref_image_args: Some("resize_before_vae=false".into()), ..Default::default() };
+        r.adapt_to(&Capabilities::default());
+        assert_eq!(r.image_preprocess.len(), 1, "older engines keep them");
+        let caps: Capabilities = serde_json::from_str(r#"{"kokon_api":2}"#).unwrap();
+        r.adapt_to(&caps);
+        assert!(r.image_preprocess.is_empty() && r.ref_image_args.is_none());
+        let v = serde_json::to_value(&r).unwrap();
+        assert!(v.get("ref_image_args").is_none_or(|x| x.is_null()) && v["image_preprocess"].as_array().is_none_or(|a| a.is_empty()));
     }
 }

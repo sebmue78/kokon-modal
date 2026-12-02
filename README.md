@@ -35,6 +35,10 @@ Kokon Modal is built on [Kokon](https://github.com/GabrieleLozupone/kokon) by
 the gallery and the Mac engine are his work. This fork adds more models and what they need. Kokon
 Modal shows this on its welcome and setup screens and in Settings, with a link to the original.
 
+Since 1.0 Kokon Modal builds its own engine, in [sebmue78/stable-diffusion.cpp](https://github.com/sebmue78/stable-diffusion.cpp)
+(branch `kokon-next`): current upstream stable-diffusion.cpp with Kokon's patches carried over, for
+Windows (CUDA, Vulkan), Linux and macOS 15+. It updates through this repository's `engine.json`, not Kokon's.
+
 If Kokon is useful to you, [support its author](https://kokon.app/support/).
 
 ## Models
@@ -54,6 +58,12 @@ are downloaded the first time you choose them (the app asks first, then shows th
 | **MOSS-Image SFT** (OpenMOSS, 5B) | New images from text, with CFG and negative prompts; brushed changes and Expand | 20 | yes, written by another installed model (see below) | Apache-2.0 |
 | **Juggernaut Moss Turbo** (KandooAI, MOSS-Image fine-tune) | Photographic new images and film stills from text, about 2 MP; brushed changes and Expand | 6 | yes, with instructions from KandooAI's prompting guide, written by another installed model | Apache-2.0 |
 | **SenseNova U1.6** (SenseNova, 8B MoT) | Stylish portraits, posters and illustrations from text at about 4 MP, drawn directly in pixels; text to image only. Slow: about 2 to 3.5 minutes per image on an RTX 3090 | 50 at CFG 4 | yes, with instructions from SenseNova's prompt guide, written by another installed model | Apache-2.0 |
+| **MiniMax H3 Image** (MiniMax) · *experimental, untested* | Large, detailed new images from text at 4 to 9 MP; text to image only for now | 6 without CFG | yes, as the detailed English description MiniMax asks for, written by another installed model | [MiniMax H3 Image Community License](https://huggingface.co/MiniMaxAI/MiniMax-H3-Image/blob/main/LICENSE): **not for use in the EU, the UK, South Korea or the USA** |
+
+> **MiniMax H3 Image is experimental.** The Kokon Modal team has not run it: its licence does not allow use in
+> the European Union, the United Kingdom, South Korea or the USA. Kokon Modal blocks nothing; the app shows
+> this before the download. Please read the licence and check whether you may use the model where you are.
+> Reports from users outside those territories are welcome.
 
 Download sizes on a 24 GB card (smaller files are picked for smaller cards): Qwen-Image about
 12 GB, FLUX.3 about 12 GB, Fibo 2.0 Dev or Edit Turbo about 16 GB each, Krea 2 about 18 GB,
@@ -61,7 +71,8 @@ MOSS-Image about 12 GB, Juggernaut Moss Turbo 5.7 GB after MOSS-Image (it uses M
 encoder, tokenizer and decoder; 3.3 GB on cards under 14 GB), Qwen-Image 2.1 Uncensored Omni about 8.4 GB after Qwen-Image 2.1 (it uses
 Qwen's text encoder and decoder; 5.1 GB on cards under 14 GB), SenseNova U1.6 20.7 GB (one file holds the whole
 model, no text encoder or decoder of its own: 8-bit from 24 GB, 6-bit with 16.6 GB on 16 GB cards, 4-bit
-with 12.3 GB below; what doesn't fit on the card stays in system RAM). On a Mac, Kokon's Mac engine runs Omni
+with 12.3 GB below; what doesn't fit on the card stays in system RAM), MiniMax H3 Image about 33 GB (13.6 GB
+model, 9 to 22 GB depending on the card; 18.2 GB text encoder kept in system RAM; 1.2 GB decoder). On a Mac, Kokon's Mac engine runs Omni
 with its Turbo LoRA; without it (CFG 5) a job runs on the standard engine. FLUX.3, Fibo 2.0 and Krea 2 share their text encoder (Qwen3-VL 4B), and
 FLUX.3, Fibo 2.0 and MOSS-Image their decoder (the FLUX.2 VAE): a shared file is downloaded once,
 so the second of them is much smaller (Fibo 2.0 after FLUX.3: about 10 GB). Every file is pinned by URL, size and SHA-256 and checked after
@@ -74,7 +85,7 @@ its ~4 MP training sizes (1536² to 2048²); the engine runs only its text-to-im
 brushed changes and Expand are not offered for it.
 
 MOSS-Image and Juggernaut Moss encode prompts with Qwen3.5 9B, which the engine cannot use to write
-text, and the engine does not run SenseNova's own text side. Prompt+ for them is written by another installed model with a Qwen3-VL text encoder
+text, the engine does not run SenseNova's own text side, and MiniMax H3 Image's text encoder is MiniMax's own variant of Qwen3-VL 32B. Prompt+ for them is written by another installed model with a Qwen3-VL text encoder
 (Qwen-Image 2.1 first): the engine loads only that text encoder, writes the prompt with the instructions
 of the model in use, then loads the model in use. That adds a model load before the image.
 
@@ -89,6 +100,7 @@ written from their makers' prompting guides:
 | Krea 2 Turbo | new images | Krea's [prompting guide and expansion prompt](https://github.com/krea-ai/krea-2/blob/main/docs/prompting.md) |
 | Fibo 2.0 Dev and Edit Turbo | new images, as Bria's structured JSON caption | Bria's [prompt-to-JSON instructions](https://huggingface.co/briaai/FIBO-gemini-prompt-to-JSON) |
 | MOSS-Image SFT | new images | OpenMOSS's [user guide](https://github.com/OpenMOSS/MOSS-Image/blob/master/USERGUIDE.md) and prompt-enhancer skill |
+| MiniMax H3 Image | new images, as one detailed description of the whole picture | MiniMax's [model card](https://huggingface.co/MiniMaxAI/MiniMax-H3-Image) and its example prompt |
 | SenseNova U1.6 | new images | SenseNova's [Image PE instructions](https://github.com/OpenSenseNova/SenseNova-U1/blob/main/src/sensenova_u1_5/image_pe.py), [U1.6 model card](https://huggingface.co/sensenova/SenseNova-U1.6-8B-MoT) and [U1.6 showcase prompts](https://github.com/OpenSenseNova/SenseNova-U1/blob/main/docs/u1.6_showcases.md), as a shorter English paragraph |
 
 Qwen-Image 2.1 keeps Kokon's general instructions: they were written and A/B-tested for it and already

@@ -107,8 +107,18 @@ pub const FIBO2_EDIT_PROFILE_ID: &str = "fibo-2.0-edit-turbo";
 /// its 8-step LoRA does not work in the engine (`catalog::sensenova_files`).
 pub const SENSENOVA_U16: &str = "sensenova-u1.6";
 pub const SENSENOVA_PROFILE_ID: &str = "sensenova-u1.6";
+/// Fork: MiniMax H3 Image (MiniMaxAI/MiniMax-H3-Image), MiniMax's image model, distilled to 6 steps without
+/// CFG: Unsloth's GGUF of the pruned model, the MiniMax-H3 Qwen3-VL 32B text encoder and its image VAE
+/// (`catalog::MINIMAX_H3_DOWNLOADS`; engine support since sd.cpp #2324). Text to image for now (its edits
+/// name images `<Picture N>`). Experimental and untested by Kokon's team: MiniMax's licence excludes the EU,
+/// the UK, South Korea and the USA, and the app says so before the download (nothing is blocked: users
+/// check the terms themselves).
+pub const MINIMAX_H3: &str = "minimax-h3-image";
+pub const MINIMAX_H3_PROFILE_ID: &str = "minimax-h3-image";
+/// sd.cpp's `minimax-h3-image` sigma preset (examples/common/common.cpp): MiniMax's 6-step schedule.
+pub const MINIMAX_H3_IMAGE_SIGMAS: [f32; 7] = [1.0, 0.967_523_7, 0.887_548_5, 0.75, 0.532_773_9, 0.232_008_87, 0.0];
 /// Models from the catalog besides Qwen-Image 2.1, in the order Settings lists them.
-pub const EXTRA_CATALOG_PROFILES: &[&str] = &[QWEN_F16_PROFILE_ID, OMNI_PROFILE_ID, FLUX3_PROFILE_ID, FIBO2_DEV_PROFILE_ID, FIBO2_EDIT_PROFILE_ID, KREA2_PROFILE_ID, MOSS_PROFILE_ID, JUGGERNAUT_PROFILE_ID, SENSENOVA_PROFILE_ID];
+pub const EXTRA_CATALOG_PROFILES: &[&str] = &[QWEN_F16_PROFILE_ID, OMNI_PROFILE_ID, FLUX3_PROFILE_ID, FIBO2_DEV_PROFILE_ID, FIBO2_EDIT_PROFILE_ID, KREA2_PROFILE_ID, MOSS_PROFILE_ID, JUGGERNAUT_PROFILE_ID, SENSENOVA_PROFILE_ID, MINIMAX_H3_PROFILE_ID];
 
 /// Where the text encoder's weights live. Compute always runs on the selected GPU except
 /// for `Cpu`, which also computes on the CPU (slow for image editing, measured ~35×).
@@ -218,6 +228,10 @@ pub struct RecommendedSettings {
     /// Send Qwen-Image 2.1 Turbo's saved schedule (`planner::TURBO_SIGMAS`); otherwise the
     /// server picks its schedule for the model (Krea 2: flow shift 1.15, its default).
     pub turbo_sigmas: bool,
+    /// Fork: a schedule the model was distilled for, sent as is when the step count matches (MiniMax H3
+    /// Image: sd.cpp's `minimax-h3-image` preset). Empty: the server's or the other options above.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub fixed_sigmas: Vec<f32>,
     /// Fork: Qwen-Image 2.1's own schedule (resolution shift) without the 0.02 terminal stretch the
     /// server adds (`planner::qwen21_sigmas`): what speed LoRAs of the full model were distilled
     /// for (chatrlabs' Omni Turbo LoRA: Diffusers' default with `shift_terminal=None`). Set by
@@ -268,6 +282,7 @@ impl Default for RecommendedSettings {
             max_references: 10,
             steps: 8,
             turbo_sigmas: true,
+            fixed_sigmas: Vec::new(),
             no_terminal_shift: false,
             simple_flow_shift: 0.0,
             reference_edits: true,
@@ -297,6 +312,7 @@ impl RecommendedSettings {
             max_references: 1,
             steps: 8,
             turbo_sigmas: false,
+            fixed_sigmas: Vec::new(),
             no_terminal_shift: false,
             simple_flow_shift: 0.0,
             reference_edits: false,
@@ -323,6 +339,7 @@ impl RecommendedSettings {
             max_references: 1,
             steps: 20,
             turbo_sigmas: false,
+            fixed_sigmas: Vec::new(),
             no_terminal_shift: false,
             simple_flow_shift: 0.0,
             reference_edits: false,
@@ -367,6 +384,7 @@ impl RecommendedSettings {
             max_references: 0,
             steps: 50,
             turbo_sigmas: false,
+            fixed_sigmas: Vec::new(),
             no_terminal_shift: false,
             simple_flow_shift: 0.0,
             reference_edits: false,
@@ -376,6 +394,25 @@ impl RecommendedSettings {
             underscore_image_tags: false,
             cfg_scale: 4.0,
             layout: crate::layout::LayoutStyle::Words,
+        }
+    }
+
+    /// Fork: MiniMax H3 Image as sd.cpp's guide runs it (docs/models/minimax_h3_image.md): Euler, its 6-step
+    /// distilled schedule (the `minimax-h3-image` sigma preset), CFG 1. MiniMax's model card: it works from
+    /// about 4 MP to 20 MP, best near 16 MP, and its API renders smaller sizes at 4 MP at least; so the tiers
+    /// are 4, 6.5 and 9 MP. Not measured by Kokon's team (licence, `MINIMAX_H3`). Sizes a multiple of 32.
+    /// Text to image only.
+    pub fn minimax_h3() -> Self {
+        Self {
+            sampler: "euler".into(),
+            area_fast: 2048 * 2048,
+            area_balanced: 2560 * 2560,
+            area_quality: 3072 * 3072,
+            max_side: 4096,
+            steps: 6,
+            fixed_sigmas: MINIMAX_H3_IMAGE_SIGMAS.to_vec(),
+            cfg_scale: 1.0,
+            ..Self::sensenova_u16()
         }
     }
 
@@ -393,6 +430,7 @@ impl RecommendedSettings {
             max_references: 10,
             steps: 20,
             turbo_sigmas: false,
+            fixed_sigmas: Vec::new(),
             no_terminal_shift: false,
             simple_flow_shift: 0.0,
             reference_edits: true,
@@ -432,6 +470,7 @@ impl RecommendedSettings {
             max_references: 10,
             steps: 16,
             turbo_sigmas: false,
+            fixed_sigmas: Vec::new(),
             no_terminal_shift: false,
             simple_flow_shift: 0.0,
             reference_edits: true,
@@ -649,6 +688,29 @@ impl ModelProfile {
         }
     }
 
+    /// Fork: MiniMax H3 Image for a hardware preset (`catalog::minimax_h3_files`): Unsloth's GGUF, the
+    /// MiniMax-H3 32B text encoder (18.2 GB, in RAM by default) and the image VAE (1.2 GB).
+    pub fn minimax_h3(sdcpp_dir: &Path, preset: &crate::catalog::Preset) -> Self {
+        use crate::catalog::{MINIMAX_H3_TEXT_ENCODER, MINIMAX_H3_VAE};
+        let diffusion = crate::catalog::minimax_h3_files(preset);
+        let quant = diffusion.dest.rsplit("pruned-").next().unwrap_or("").trim_end_matches(".gguf");
+        Self {
+            id: MINIMAX_H3_PROFILE_ID.into(),
+            display_name: format!("MiniMax H3 Image {quant} (text to image, experimental)"),
+            model: MINIMAX_H3.into(),
+            source: ProfileSource::Official,
+            scan_dir: None,
+            diffusion_model: diffusion.path(sdcpp_dir),
+            vae: MINIMAX_H3_VAE.path(sdcpp_dir),
+            text_encoder: MINIMAX_H3_TEXT_ENCODER.path(sdcpp_dir),
+            vision_projector: None,
+            tokenizer: None,
+            backend_args: vec![],
+            recommended_settings: RecommendedSettings::minimax_h3(),
+            capabilities: ProfileCapabilities::text_to_image_only(),
+        }
+    }
+
     /// Fork: one file holds the whole model (SenseNova U1.6): no separate VAE or text encoder, so
     /// none is passed to the engine (empty paths).
     pub fn all_in_one(&self) -> bool {
@@ -764,16 +826,17 @@ impl ModelProfile {
             MOSS_PROFILE_ID => Some(Self::moss(sdcpp_dir, preset)),
             JUGGERNAUT_PROFILE_ID => Some(Self::juggernaut_moss_turbo(sdcpp_dir, preset)),
             SENSENOVA_PROFILE_ID => Some(Self::sensenova_u16(sdcpp_dir, preset)),
+            MINIMAX_H3_PROFILE_ID => Some(Self::minimax_h3(sdcpp_dir, preset)),
             _ => None,
         }
     }
 
     /// Fork: the engine can write Prompt+ prompts with this model's text encoder (Qwen3-VL: every model
-    /// but MOSS-Image and Juggernaut Moss, whose Qwen3.5 it cannot run as a writer, and SenseNova, whose
-    /// text side the engine does not run). Prompt+ for the others borrows another installed model's
-    /// ([`AppConfig::prompt_writer`]).
+    /// but MOSS-Image and Juggernaut Moss, whose Qwen3.5 it cannot run as a writer, SenseNova, whose
+    /// text side the engine does not run, and MiniMax H3, whose 32B encoder is MiniMax's own variant).
+    /// Prompt+ for the others borrows another installed model's ([`AppConfig::prompt_writer`]).
     pub fn writes_prompts(&self) -> bool {
-        !matches!(self.model.as_str(), MOSS_IMAGE_SFT | JUGGERNAUT_MOSS_TURBO | SENSENOVA_U16)
+        !matches!(self.model.as_str(), MOSS_IMAGE_SFT | JUGGERNAUT_MOSS_TURBO | SENSENOVA_U16 | MINIMAX_H3)
     }
 
     /// Fork: every file this profile needs is there.
@@ -1079,6 +1142,7 @@ pub fn model_name(model: &str) -> String {
         MOSS_IMAGE_SFT => "MOSS-Image".into(),
         JUGGERNAUT_MOSS_TURBO => "Juggernaut Moss Turbo".into(),
         SENSENOVA_U16 => "SenseNova U1.6".into(),
+        MINIMAX_H3 => "MiniMax H3 Image".into(),
         QWEN_IMAGE_21 | "" => "Qwen-Image 2.1".into(),
         QWEN_OMNI => "Qwen-Image 2.1 Uncensored Omni".into(),
         other => other.into(),

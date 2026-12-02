@@ -391,23 +391,29 @@ impl Engine {
     /// when it is already there (the user's settings for it stay) or for another model. Blocking.
     pub fn setup_omni_turbo(&self) -> AppResult<Option<LoraEntry>> {
         use crate::catalog::{OMNI_TURBO_LORA, OMNI_TURBO_PAGE, OMNI_TURBO_STEPS};
+        self.setup_turbo_lora(crate::config::QWEN_OMNI, &OMNI_TURBO_LORA, "Omni Turbo (8 steps)", true, OMNI_TURBO_STEPS, OMNI_TURBO_PAGE)
+    }
+
+    /// A model's Turbo LoRA from the catalog in the LoRA library, with its steps at CFG 1, once `model` is
+    /// in use and the file is there; nothing when it is there already (the user's settings stay).
+    fn setup_turbo_lora(&self, model: &str, file: &crate::catalog::Download, name: &str, on: bool, steps: u32, page: &str) -> AppResult<Option<LoraEntry>> {
         let cfg = self.config();
-        let src = OMNI_TURBO_LORA.path(&cfg.sdcpp_dir);
-        if cfg.profile().model != crate::config::QWEN_OMNI || !OMNI_TURBO_LORA.is_present(&cfg.sdcpp_dir) {
+        let src = file.path(&cfg.sdcpp_dir);
+        if cfg.profile().model != model || !file.is_present(&cfg.sdcpp_dir) {
             return Ok(None);
         }
-        if cfg.loras.iter().any(|l| l.source == src && l.model_or_qwen() == crate::config::QWEN_OMNI) {
+        if cfg.loras.iter().any(|l| l.source == src && l.model_or_qwen() == model) {
             return Ok(None);
         }
         let entry = self.add_lora(&src)?;
         let patch = LoraPatch {
-            name: Some("Omni Turbo (8 steps)".into()),
+            name: Some(name.into()),
             weight: Some(1.0),
             trigger_words: None,
-            on_by_default: Some(true),
-            steps: Some(OMNI_TURBO_STEPS),
+            on_by_default: Some(on),
+            steps: Some(steps),
             cfg_scale: Some(1.0),
-            link: Some(OMNI_TURBO_PAGE.into()),
+            link: Some(page.into()),
         };
         self.update_lora(&entry.id, patch).map(Some)
     }
@@ -1613,6 +1619,8 @@ impl Engine {
                 sd_req.lora = lora::request_entries(&loras);
             }
 
+            sd_req.adapt_to(&caps);
+
             // 5. Submit and follow.
             let mut lines = self.server.subscribe_lines();
             let detailed = self.server.status().owned;
@@ -1699,13 +1707,13 @@ impl Engine {
                     tracing::info!("speed calibration {key}: x{f:.2}");
                 }
             }
-            let result = backend_job.result.unwrap_or_default();
-            if result.images.is_empty() {
+            let result = backend_job.result.unwrap_or_default().into_images()?;
+            if result.is_empty() {
                 return Err(AppError::new(ErrorCode::GenerationFailed, "The inference server returned no image."));
             }
             let post = Arc::new(post);
-            let mut contents = Vec::with_capacity(result.images.len());
-            for im in result.images {
+            let mut contents = Vec::with_capacity(result.len());
+            for im in result {
                 let p = post.clone();
                 contents.push(
                     blocking(move || {

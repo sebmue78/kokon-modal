@@ -29,7 +29,10 @@ pub enum FileKind {
 /// Release of the engine builds below. Written into [`ENGINE_MARKER`] after extraction, so an
 /// engine of another release (files present, marker missing or different) is updated. A newer
 /// release published in the engine manifest replaces these at runtime ([`engine_tag`]).
-pub const ENGINE_TAG: &str = "kokon-1013-1814814";
+pub const ENGINE_TAG: &str = "kokon-1175-eec7cb6";
+/// Kokon Modal's stable-diffusion.cpp fork: its own engine builds since 1.0 (upstream plus Kokon's
+/// patches, `.github/workflows/kokon.yml` on branch `kokon-next`). Manifest releases must come from here.
+pub const ENGINE_REPO: &str = "https://github.com/sebmue78/stable-diffusion.cpp";
 /// File in an engine's folder naming the release it was extracted from.
 pub const ENGINE_MARKER: &str = "kokon-engine.txt";
 
@@ -113,13 +116,14 @@ impl Download {
     }
 }
 
-/// Kokon's engine release: every engine is built from branch `kokon` of Kokon's
-/// stable-diffusion.cpp fork (upstream plus the prompt enhancer's text generation and Kokon's
-/// fixes) by `.github/workflows/kokon.yml`, with upstream's flags otherwise. CUDA builds use CUDA
-/// graphs (ggml from Kokon's fork). Linux builds on Ubuntu 22.04 (smoke-tested on Ubuntu
-/// 22.04/24.04, Debian 12, Fedora 40/42); macOS for 15.0 (upstream's Mac zip needs macOS 26).
+/// Kokon Modal's engine release: every engine is built from branch `kokon-next` of Kokon Modal's
+/// stable-diffusion.cpp fork ([`ENGINE_REPO`]: upstream of late November 2026 plus Kokon's patches
+/// for the prompt enhancer's text generation and Kokon's fixes) by `.github/workflows/kokon.yml`,
+/// with upstream's flags otherwise. CUDA builds use CUDA graphs. Linux builds on Ubuntu 22.04
+/// (smoke-tested on Ubuntu 22.04/24.04, Debian 12, Fedora 40/42); macOS for 15.0, universal, built
+/// on GitHub's Intel Macs (the Apple Silicon runners were not available to the fork).
 /// Sizes and SHA-256 from GitHub's asset digests.
-const KOKON_RELEASE: &str = "https://github.com/GabrieleLozupone/stable-diffusion.cpp/releases/tag/kokon-1013-1814814";
+const KOKON_RELEASE: &str = "https://github.com/sebmue78/stable-diffusion.cpp/releases/tag/kokon-1175-eec7cb6";
 /// Upstream release the Windows CUDA runtime comes from (CUDA 12.8.1, the version the engines
 /// are built with).
 #[cfg(not(target_os = "linux"))]
@@ -134,12 +138,12 @@ pub const ENGINE_CUDA: Download = Download {
     id: "engine_cuda",
     label: "stable-diffusion.cpp (CUDA 12)",
     kind: FileKind::Engine,
-    url: "https://github.com/GabrieleLozupone/stable-diffusion.cpp/releases/download/kokon-1013-1814814/sd-kokon-1814814-bin-win-cuda12-x64.zip",
+    url: "https://github.com/sebmue78/stable-diffusion.cpp/releases/download/kokon-1175-eec7cb6/sd-kokon-eec7cb6-bin-win-cuda12-x64.zip",
     fallback_urls: &[],
     page: KOKON_RELEASE,
     size: WIN_CUDA_SIZE,
     sha256: WIN_CUDA_SHA256,
-    dest: "sd-kokon-1814814-bin-win-cuda12-x64.zip",
+    dest: "sd-kokon-eec7cb6-bin-win-cuda12-x64.zip",
     provides: &["sd-server.exe", "stable-diffusion.dll", "ggml-cuda.dll"],
     engine_tag: Some(ENGINE_TAG),
 };
@@ -168,12 +172,12 @@ pub const ENGINE_VULKAN: Download = Download {
     id: "engine_vulkan",
     label: "stable-diffusion.cpp (Vulkan)",
     kind: FileKind::Engine,
-    url: "https://github.com/GabrieleLozupone/stable-diffusion.cpp/releases/download/kokon-1013-1814814/sd-kokon-1814814-bin-win-vulkan-x64.zip",
+    url: "https://github.com/sebmue78/stable-diffusion.cpp/releases/download/kokon-1175-eec7cb6/sd-kokon-eec7cb6-bin-win-vulkan-x64.zip",
     fallback_urls: &[],
     page: KOKON_RELEASE,
     size: WIN_VULKAN_SIZE,
     sha256: WIN_VULKAN_SHA256,
-    dest: "engine-vulkan/sd-kokon-1814814-bin-win-vulkan-x64.zip",
+    dest: "engine-vulkan/sd-kokon-eec7cb6-bin-win-vulkan-x64.zip",
     provides: &["engine-vulkan/sd-server.exe", "engine-vulkan/stable-diffusion.dll", "engine-vulkan/ggml-vulkan.dll"],
     engine_tag: Some(ENGINE_TAG),
 };
@@ -185,12 +189,12 @@ pub const ENGINE_CUDA: Download = Download {
     id: "engine_cuda",
     label: "stable-diffusion.cpp (CUDA 12)",
     kind: FileKind::Engine,
-    url: "https://github.com/GabrieleLozupone/stable-diffusion.cpp/releases/download/kokon-1013-1814814/sd-kokon-1814814-bin-Linux-Ubuntu-22.04-x86_64-cuda12.zip",
+    url: "https://github.com/sebmue78/stable-diffusion.cpp/releases/download/kokon-1175-eec7cb6/sd-kokon-eec7cb6-bin-Linux-Ubuntu-22.04-x86_64-cuda12.zip",
     fallback_urls: &[],
     page: KOKON_RELEASE,
     size: LINUX_CUDA_SIZE,
     sha256: LINUX_CUDA_SHA256,
-    dest: "sd-kokon-1814814-bin-Linux-Ubuntu-22.04-x86_64-cuda12.zip",
+    dest: "sd-kokon-eec7cb6-bin-Linux-Ubuntu-22.04-x86_64-cuda12.zip",
     provides: &["sd-server", "libstable-diffusion.so", "libggml-cuda.so"],
     engine_tag: Some(ENGINE_TAG),
 };
@@ -217,12 +221,12 @@ pub const ENGINE_VULKAN: Download = Download {
     id: "engine_vulkan",
     label: "stable-diffusion.cpp (Vulkan)",
     kind: FileKind::Engine,
-    url: "https://github.com/GabrieleLozupone/stable-diffusion.cpp/releases/download/kokon-1013-1814814/sd-kokon-1814814-bin-Linux-Ubuntu-22.04-x86_64-vulkan.zip",
+    url: "https://github.com/sebmue78/stable-diffusion.cpp/releases/download/kokon-1175-eec7cb6/sd-kokon-eec7cb6-bin-Linux-Ubuntu-22.04-x86_64-vulkan.zip",
     fallback_urls: &[],
     page: KOKON_RELEASE,
     size: LINUX_VULKAN_SIZE,
     sha256: LINUX_VULKAN_SHA256,
-    dest: "engine-vulkan/sd-kokon-1814814-bin-Linux-Ubuntu-22.04-x86_64-vulkan.zip",
+    dest: "engine-vulkan/sd-kokon-eec7cb6-bin-Linux-Ubuntu-22.04-x86_64-vulkan.zip",
     provides: &["engine-vulkan/sd-server", "engine-vulkan/libstable-diffusion.so", "engine-vulkan/libggml-vulkan.so"],
     engine_tag: Some(ENGINE_TAG),
 };
@@ -233,35 +237,35 @@ pub const ENGINE_METAL: Download = Download {
     id: "engine_metal",
     label: "stable-diffusion.cpp (Metal)",
     kind: FileKind::Engine,
-    url: "https://github.com/GabrieleLozupone/stable-diffusion.cpp/releases/download/kokon-1013-1814814/sd-kokon-1814814-bin-Darwin-macOS-15.0-universal.zip",
+    url: "https://github.com/sebmue78/stable-diffusion.cpp/releases/download/kokon-1175-eec7cb6/sd-kokon-eec7cb6-bin-Darwin-macOS-15.0-universal.zip",
     fallback_urls: &[],
     page: KOKON_RELEASE,
     size: MACOS_METAL_SIZE,
     sha256: MACOS_METAL_SHA256,
-    dest: "engine-metal/sd-kokon-1814814-bin-Darwin-macOS-15.0-universal.zip",
+    dest: "engine-metal/sd-kokon-eec7cb6-bin-Darwin-macOS-15.0-universal.zip",
     provides: &["engine-metal/sd-server", "engine-metal/libstable-diffusion.dylib"],
     engine_tag: Some(ENGINE_TAG),
 };
 
-// From the kokon-1013-1814814 release (GitHub asset digests, run 39850202406).
+// From the kokon-1175-eec7cb6 release (GitHub asset digests, run 46788114077).
 #[cfg(not(target_os = "linux"))]
-const WIN_CUDA_SIZE: u64 = 343_854_810;
+const WIN_CUDA_SIZE: u64 = 428_232_028;
 #[cfg(not(target_os = "linux"))]
-const WIN_CUDA_SHA256: &str = "5ef1a5306c280e871991893a41d0f8af853a3394b9a639d554f9c0734ee0ad35";
+const WIN_CUDA_SHA256: &str = "360250727f4e60cc515f9e5e46ce92ba5d0e813ca35cceb5eaa02f7b0976d4cc";
 #[cfg(not(target_os = "linux"))]
-const WIN_VULKAN_SIZE: u64 = 29_559_595;
+const WIN_VULKAN_SIZE: u64 = 31_237_778;
 #[cfg(not(target_os = "linux"))]
-const WIN_VULKAN_SHA256: &str = "29427c56a00f35d8f61180a6ff352563dd3a726b7d0b9b6f8732e87f876511eb";
+const WIN_VULKAN_SHA256: &str = "ebd6a744e1b09d7e814f704b7f4d265bf2107771106f4636076368eaf421d21c";
 #[cfg(target_os = "linux")]
-const LINUX_CUDA_SIZE: u64 = 352_747_528;
+const LINUX_CUDA_SIZE: u64 = 439_873_828;
 #[cfg(target_os = "linux")]
-const LINUX_CUDA_SHA256: &str = "a7a712f86f5d605883d2496dacf283009d00d2d5880b4b8b1cb8cf9e595bb62f";
+const LINUX_CUDA_SHA256: &str = "ec2ee01d6ab4938aa69abc67bf0b0462a63f4adc47e9808ba0a738dc69305322";
 #[cfg(target_os = "linux")]
-const LINUX_VULKAN_SIZE: u64 = 38_181_852;
+const LINUX_VULKAN_SIZE: u64 = 41_972_854;
 #[cfg(target_os = "linux")]
-const LINUX_VULKAN_SHA256: &str = "9c085070da4ea07356f92bddfb5882133de40ef36de30d8e8d6ddde064f33890";
-const MACOS_METAL_SIZE: u64 = 36_981_824;
-const MACOS_METAL_SHA256: &str = "0cba039a1ce063daa977e3ea927dab0a0bf1414002e74e80902afdf0ef6bb274";
+const LINUX_VULKAN_SHA256: &str = "a50904264dd473f27b2b61930195ade001eb69bfd8a203bf633830c4132497be";
+const MACOS_METAL_SIZE: u64 = 43_200_358;
+const MACOS_METAL_SHA256: &str = "0e4276307d1350cbbd2b72429f2e4a76fd99499e87857eb1b98ba1fa2bbf4927";
 
 /// The engine files of a backend, in download order: the engine manifest's release when one
 /// newer than the built-in pins was applied ([`apply_engine_release`]), else the pins.
@@ -355,8 +359,8 @@ pub fn apply_engine_release(m: &EngineManifest, app_version: &str) -> Result<boo
     let leak = |s: String| -> &'static str { Box::leak(s.into_boxed_str()) };
     let tag = leak(k.tag.clone());
     let commit = k.tag.rsplit('-').next().unwrap_or_default();
-    let release = format!("https://github.com/GabrieleLozupone/stable-diffusion.cpp/releases/download/{}/", k.tag);
-    let page = leak(format!("https://github.com/GabrieleLozupone/stable-diffusion.cpp/releases/tag/{}", k.tag));
+    let release = format!("{ENGINE_REPO}/releases/download/{}/", k.tag);
+    let page = leak(format!("{ENGINE_REPO}/releases/tag/{}", k.tag));
     let prefix = format!("sd-kokon-{commit}-bin-");
     let build = |a: &ManifestAsset, base: Download, folder: &str| -> Result<Download, String> {
         let file = a
@@ -970,6 +974,115 @@ pub fn sensenova_files(p: &Preset) -> Download {
 /// The SenseNova files the catalog knows (found by file name in [`profile_model_downloads`]).
 pub const SENSENOVA_DOWNLOADS: &[Download] = &[SENSENOVA_Q4_0, SENSENOVA_Q6_K, SENSENOVA_Q8_0];
 
+// Fork: MiniMax H3 Image (MiniMaxAI/MiniMax-H3-Image, MiniMax's own licence: not for use in the EU, the UK,
+// South Korea or the USA, see `config::MINIMAX_H3`): Unsloth's GGUF of the pruned model (with its 6-step
+// heads), the MiniMax-H3 Qwen3-VL 32B text encoder (leejet's GGUF, shared with MiniMax H3) and ComfyUI's
+// image VAE. Pinned from the Hugging Face API on 2026-11-30. Not run by Kokon's team (licence).
+pub const MINIMAX_H3_PAGE: &str = "https://huggingface.co/MiniMaxAI/MiniMax-H3-Image";
+/// Its licence, linked before the download.
+pub const MINIMAX_H3_LICENSE: &str = "https://huggingface.co/MiniMaxAI/MiniMax-H3-Image/blob/main/LICENSE";
+const MINIMAX_H3_GGUFS: &str = "https://huggingface.co/unsloth/MiniMax-H3-Image-GGUF";
+
+pub const MINIMAX_H3_UD_Q2_K_XL: Download = Download {
+    id: "minimax_h3_ud_q2_k_xl",
+    label: "MiniMax H3 Image UD-Q2_K_XL",
+    kind: FileKind::Model,
+    url: "https://huggingface.co/unsloth/MiniMax-H3-Image-GGUF/resolve/0d25c7349e007529691bbc0f4426b579fce7de01/minimax_h3_image_pruned-UD-Q2_K_XL.gguf",
+    fallback_urls: &[],
+    page: MINIMAX_H3_GGUFS,
+    size: 8_676_733_664,
+    sha256: "7eb16a32413d3bacb0e795f245ae68a8c3efff35debb7e74b4c13ba744eb8f5d",
+    dest: "models/minimax-h3-image/minimax_h3_image_pruned-UD-Q2_K_XL.gguf",
+    provides: &[],
+    engine_tag: None,
+};
+
+pub const MINIMAX_H3_UD_Q3_K_XL: Download = Download {
+    id: "minimax_h3_ud_q3_k_xl",
+    label: "MiniMax H3 Image UD-Q3_K_XL",
+    kind: FileKind::Model,
+    url: "https://huggingface.co/unsloth/MiniMax-H3-Image-GGUF/resolve/0d25c7349e007529691bbc0f4426b579fce7de01/minimax_h3_image_pruned-UD-Q3_K_XL.gguf",
+    fallback_urls: &[],
+    page: MINIMAX_H3_GGUFS,
+    size: 11_359_142_624,
+    sha256: "e923fb3d847b62d856f2d6bf12c98e46860f6721516b641889c4b841849defe0",
+    dest: "models/minimax-h3-image/minimax_h3_image_pruned-UD-Q3_K_XL.gguf",
+    provides: &[],
+    engine_tag: None,
+};
+
+pub const MINIMAX_H3_UD_Q4_K_XL: Download = Download {
+    id: "minimax_h3_ud_q4_k_xl",
+    label: "MiniMax H3 Image UD-Q4_K_XL",
+    kind: FileKind::Model,
+    url: "https://huggingface.co/unsloth/MiniMax-H3-Image-GGUF/resolve/0d25c7349e007529691bbc0f4426b579fce7de01/minimax_h3_image_pruned-UD-Q4_K_XL.gguf",
+    fallback_urls: &[],
+    page: MINIMAX_H3_GGUFS,
+    size: 13_607_428_832,
+    sha256: "90616d8cef7d4c234485c17ba63db85db1cbe38f50400e66e704060c2494ffdd",
+    dest: "models/minimax-h3-image/minimax_h3_image_pruned-UD-Q4_K_XL.gguf",
+    provides: &[],
+    engine_tag: None,
+};
+
+pub const MINIMAX_H3_Q8_0: Download = Download {
+    id: "minimax_h3_q8_0",
+    label: "MiniMax H3 Image Q8_0",
+    kind: FileKind::Model,
+    url: "https://huggingface.co/unsloth/MiniMax-H3-Image-GGUF/resolve/0d25c7349e007529691bbc0f4426b579fce7de01/minimax_h3_image_pruned-Q8_0.gguf",
+    fallback_urls: &[],
+    page: MINIMAX_H3_GGUFS,
+    size: 22_026_760_928,
+    sha256: "ff5ed88d968e9fc3c3352101592ba83f963879ae3118ce9ab9eb7946aad70255",
+    dest: "models/minimax-h3-image/minimax_h3_image_pruned-Q8_0.gguf",
+    provides: &[],
+    engine_tag: None,
+};
+
+/// MiniMax H3's text encoder: its own Qwen3-VL 32B (not the stock model), 4-bit.
+pub const MINIMAX_H3_TEXT_ENCODER: Download = Download {
+    id: "minimax_h3_text_encoder_q4_k_m",
+    label: "MiniMax H3 text encoder (Qwen3-VL 32B) Q4_K_M",
+    kind: FileKind::Model,
+    url: "https://huggingface.co/leejet/MiniMax-H3-GGUF/resolve/eee1dd2f05b755b28bd1b785925cbfeebfcba9d9/qwen3vl_32b_minimax_h3-Q4_K_M.gguf",
+    fallback_urls: &[],
+    page: "https://huggingface.co/leejet/MiniMax-H3-GGUF",
+    size: 18_218_065_024,
+    sha256: "11e6efe70a57ce7f4838c47bdbd1a1c4b8ce10e2b7747f1b065990b70f4b05fc",
+    dest: "models/minimax-h3-image/qwen3vl_32b_minimax_h3-Q4_K_M.gguf",
+    provides: &[],
+    engine_tag: None,
+};
+
+pub const MINIMAX_H3_VAE: Download = Download {
+    id: "minimax_h3_image_vae",
+    label: "MiniMax H3 Image VAE",
+    kind: FileKind::Model,
+    url: "https://huggingface.co/Comfy-Org/MiniMax-H3-Image/resolve/a70325ac34ca5c0c83df578bb5e02237460c1d8d/vae/minimax_h3_image_vae_fp16.safetensors",
+    fallback_urls: &[],
+    page: "https://huggingface.co/Comfy-Org/MiniMax-H3-Image",
+    size: 1_168_505_312,
+    sha256: "d80e9c2e5cfc9844869961ff5a58c9a9e52182df6bfb30b26018dd7f348721af",
+    dest: "models/minimax-h3-image/minimax_h3_image_vae_fp16.safetensors",
+    provides: &[],
+    engine_tag: None,
+};
+
+/// MiniMax H3 Image's model for a hardware preset. Unsloth (its model card, 2026-11): on a 24 GB card
+/// UD-Q4_K_XL is the faster choice, Q8_0 does not fit next to the compute buffers; so Q8_0 from 32 GB,
+/// UD-Q4_K_XL from 20 GB, UD-Q3_K_XL from 14 GB, UD-Q2_K_XL below.
+pub fn minimax_h3_files(p: &Preset) -> Download {
+    match p.min_vram_mib {
+        m if m >= 32 * 1024 => MINIMAX_H3_Q8_0,
+        m if m >= 20 * 1024 => MINIMAX_H3_UD_Q4_K_XL,
+        m if m >= 14 * 1024 => MINIMAX_H3_UD_Q3_K_XL,
+        _ => MINIMAX_H3_UD_Q2_K_XL,
+    }
+}
+
+/// The MiniMax H3 Image files the catalog knows (found by file name in [`profile_model_downloads`]).
+pub const MINIMAX_H3_DOWNLOADS: &[Download] = &[MINIMAX_H3_UD_Q2_K_XL, MINIMAX_H3_UD_Q3_K_XL, MINIMAX_H3_UD_Q4_K_XL, MINIMAX_H3_Q8_0, MINIMAX_H3_TEXT_ENCODER, MINIMAX_H3_VAE];
+
 // ---------------------------------------------------------------------------------------
 // FLUX.3 Image Klein (fork): sd.cpp's docs/flux3.md, pinned from the Hugging Face API on
 // 2026-10-28. FLUX Kommunity License (non-commercial; commercial outputs for qualifying users).
@@ -1340,7 +1453,7 @@ pub fn downloads_for(p: &Preset, backend: GpuBackend, sdcpp_dir: &Path) -> Vec<D
 pub fn profile_model_downloads(profile: &crate::config::ModelProfile) -> Vec<Download> {
     let qwen = [TURBO_Q4_K_M, TURBO_Q4_K, TURBO_F16, VAE, VAE_ORIGINAL, TEXT_ENCODER_Q4_K_M, TEXT_ENCODER_Q8_0, VISION_PROJECTOR];
     let official: Vec<Download> =
-        qwen.into_iter().chain(KREA2_DOWNLOADS.iter().copied()).chain(MOSS_DOWNLOADS.iter().copied()).chain(FLUX3_DOWNLOADS.iter().copied()).chain(FIBO2_DOWNLOADS.iter().copied()).chain(OMNI_DOWNLOADS.iter().copied()).chain(JUGGERNAUT_DOWNLOADS.iter().copied()).chain(SENSENOVA_DOWNLOADS.iter().copied()).collect();
+        qwen.into_iter().chain(KREA2_DOWNLOADS.iter().copied()).chain(MOSS_DOWNLOADS.iter().copied()).chain(FLUX3_DOWNLOADS.iter().copied()).chain(FIBO2_DOWNLOADS.iter().copied()).chain(OMNI_DOWNLOADS.iter().copied()).chain(JUGGERNAUT_DOWNLOADS.iter().copied()).chain(SENSENOVA_DOWNLOADS.iter().copied()).chain(MINIMAX_H3_DOWNLOADS.iter().copied()).collect();
     profile
         .files()
         .into_iter()
@@ -1445,7 +1558,7 @@ mod tests {
 
     fn manifest(n: u32) -> EngineManifest {
         let asset = |f: &str| ManifestAsset {
-            url: format!("https://github.com/GabrieleLozupone/stable-diffusion.cpp/releases/download/kokon-{n}-abcdef0/sd-kokon-abcdef0-bin-{f}.zip"),
+            url: format!("{ENGINE_REPO}/releases/download/kokon-{n}-abcdef0/sd-kokon-abcdef0-bin-{f}.zip"),
             size: 1,
             sha256: "0".repeat(64),
         };
@@ -1471,16 +1584,16 @@ mod tests {
     #[test]
     fn engine_manifest_overrides_only_newer_releases() {
         let _guard = ENGINE_TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-        assert_eq!(release_number(ENGINE_TAG), Some(1013));
-        assert_eq!(apply_engine_release(&manifest(1013), "0.10.0"), Ok(false), "same as built in");
+        assert_eq!(release_number(ENGINE_TAG), Some(1175));
+        assert_eq!(apply_engine_release(&manifest(1175), "0.10.0"), Ok(false), "same as built in");
         assert_eq!(engine_tag(), ENGINE_TAG);
-        assert_eq!(apply_engine_release(&manifest(1100), "0.9.4"), Ok(false), "too old an app");
-        assert_eq!(apply_engine_release(&manifest(1100), "0.10.0"), Ok(true));
-        assert_eq!(engine_tag(), "kokon-1100-abcdef0");
+        assert_eq!(apply_engine_release(&manifest(1200), "0.9.4"), Ok(false), "too old an app");
+        assert_eq!(apply_engine_release(&manifest(1200), "0.10.0"), Ok(true));
+        assert_eq!(engine_tag(), "kokon-1200-abcdef0");
         let cuda = &engine_downloads(GpuBackend::Cuda);
-        assert_eq!(cuda[0].engine_tag, Some("kokon-1100-abcdef0"));
+        assert_eq!(cuda[0].engine_tag, Some("kokon-1200-abcdef0"));
         assert_eq!(cuda[0].provides, ENGINE_CUDA.provides);
-        assert!(cuda[0].page.ends_with("/kokon-1100-abcdef0"));
+        assert!(cuda[0].page.ends_with("/kokon-1200-abcdef0"));
         assert_eq!(cuda[1].id, "cuda_runtime");
         let vulkan = engine_downloads(GpuBackend::Vulkan)[0];
         if cfg!(target_os = "linux") {
@@ -1492,12 +1605,12 @@ mod tests {
         }
         assert_eq!(engine_downloads(GpuBackend::Metal)[0].dest, "engine-metal/sd-kokon-abcdef0-bin-Darwin-macOS-15.0-universal.zip");
         // Only that release's downloads in the fork, with a real hash; any bad build rejects it all.
-        assert!(apply_engine_release(&edit(1101, |k| k.win_cuda.url = "https://example.com/sd.zip".into()), "0.10.0").is_err());
-        assert!(apply_engine_release(&edit(1101, |k| k.macos.sha256 = "xyz".into()), "0.10.0").is_err());
-        let other_commit = "https://github.com/GabrieleLozupone/stable-diffusion.cpp/releases/download/kokon-1101-abcdef0/sd-kokon-1234567-bin-win-vulkan-x64.zip";
-        assert!(apply_engine_release(&edit(1101, |k| k.linux_vulkan.url = other_commit.into()), "0.10.0").is_err(), "another commit's build");
-        assert!(apply_engine_release(&edit(1101, |k| k.tag = "master-1101-abcdef0".into()), "0.10.0").is_err());
-        assert_eq!(engine_tag(), "kokon-1100-abcdef0", "a bad manifest keeps the last good release");
+        assert!(apply_engine_release(&edit(1201, |k| k.win_cuda.url = "https://example.com/sd.zip".into()), "0.10.0").is_err());
+        assert!(apply_engine_release(&edit(1201, |k| k.macos.sha256 = "xyz".into()), "0.10.0").is_err());
+        let other_commit = format!("{ENGINE_REPO}/releases/download/kokon-1201-abcdef0/sd-kokon-1234567-bin-win-vulkan-x64.zip");
+        assert!(apply_engine_release(&edit(1201, |k| k.linux_vulkan.url = other_commit), "0.10.0").is_err(), "another commit's build");
+        assert!(apply_engine_release(&edit(1201, |k| k.tag = "master-1201-abcdef0".into()), "0.10.0").is_err());
+        assert_eq!(engine_tag(), "kokon-1200-abcdef0", "a bad manifest keeps the last good release");
         // An app that pins a newer engine drops an older manifest release.
         assert_eq!(apply_engine_release(&manifest(980), "0.10.0"), Ok(false));
         assert_eq!(engine_tag(), ENGINE_TAG);

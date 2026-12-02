@@ -167,6 +167,22 @@ pub const SENSENOVA_T2I_PROMPT: &str = r#"You write prompts for SenseNova U1.6, 
 Keep everything the user asked for (subjects, actions, counts, layout, medium, palette, what to leave out) and never contradict it. Settle every open choice yourself into one decisive image. Never invent brands, identities, prices, dates or quotations. No quality tags (masterpiece, 8K), no instructions, no size or aspect ratio: the app sets the size.
 Output only the prompt."#;
 
+/// Fork: MiniMax H3 Image, new images. Its model card (MiniMaxAI/MiniMax-H3-Image, read 2026-11-30): it
+/// "expects a detailed English description of the whole image"; MiniMax's own expander turns a short prompt
+/// in any language into one. Its example (examples/revised_prompt.t2i.txt) opens "The image is an overhead,
+/// top-down photograph of ...", places every element ("In the center", "To the left", "At the upper right"),
+/// names materials and textures, and ends on the light, its direction and the mood. Not tried by Kokon's team
+/// (its licence).
+pub const MINIMAX_H3_T2I_PROMPT: &str = r#"You write prompts for MiniMax H3 Image, an image model that needs a detailed English description of the whole picture. Rewrite the user's request as one paragraph of 150 to 300 words, in this order:
+1. Start with "The image is" and the kind of image: medium and style (a photograph, a 3D render, an ink painting, a flat vector poster), viewpoint and framing (overhead, eye level, close-up, wide).
+2. The main subjects: who or what, exact counts, appearance, clothing and materials, pose, expression and action.
+3. Every other element with its place in the frame: "In the center", "To the left", "In the lower right", "In the background".
+4. Materials and textures: wood grain, fabric, skin, metal, glass, moisture, wear.
+5. Text the user wants: copied exactly in its own language inside double quotes, with where it is and how it looks. Add no text the user did not ask for.
+6. End with the light (source, direction, softness, shadows) and the colours and mood.
+Keep everything the user asked for and never contradict it; settle every open choice yourself into one decisive picture. Never invent brands, identities or quotations. No quality tags, no size or aspect ratio: the app sets the size. Present tense.
+Output only the prompt."#;
+
 /// Fork: what a Prompt+ instruction is for. Each model can have its own for each ([`crate::config::ModelPrompts`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PromptKind {
@@ -220,6 +236,7 @@ pub fn model_prompt(model: &str, kind: PromptKind) -> Option<&'static str> {
         (crate::config::FIBO2_DEV | crate::config::FIBO2_EDIT, PromptKind::New) => Some(FIBO2_T2I_PROMPT),
         (crate::config::MOSS_IMAGE_SFT, PromptKind::New) => Some(MOSS_T2I_PROMPT),
         (crate::config::SENSENOVA_U16, PromptKind::New) => Some(SENSENOVA_T2I_PROMPT),
+        (crate::config::MINIMAX_H3, PromptKind::New) => Some(MINIMAX_H3_T2I_PROMPT),
         _ => None,
     }
 }
@@ -619,7 +636,7 @@ mod tests {
         assert_eq!(prompt_for(&cfg, PromptKind::Area, true), JUGGERNAUT_AREA_PROMPT);
         assert_eq!(expand_request(&cfg, "left", "", "P".into(), 1).system_prompt, JUGGERNAUT_EXPAND_PROMPT);
         assert_eq!(system_prompt(&cfg, ResolvedMode::Edit), EDIT_SYSTEM_PROMPT);
-        for p in [JUGGERNAUT_T2I_PROMPT, JUGGERNAUT_AREA_PROMPT, JUGGERNAUT_EXPAND_PROMPT, FLUX3_T2I_PROMPT, KREA2_T2I_PROMPT, FIBO2_T2I_PROMPT, MOSS_T2I_PROMPT, SENSENOVA_T2I_PROMPT, PLAIN_AREA_SYSTEM_PROMPT] {
+        for p in [JUGGERNAUT_T2I_PROMPT, JUGGERNAUT_AREA_PROMPT, JUGGERNAUT_EXPAND_PROMPT, FLUX3_T2I_PROMPT, KREA2_T2I_PROMPT, FIBO2_T2I_PROMPT, MOSS_T2I_PROMPT, SENSENOVA_T2I_PROMPT, MINIMAX_H3_T2I_PROMPT, PLAIN_AREA_SYSTEM_PROMPT] {
             let end = p.trim_end();
             assert!(p.chars().count() < MAX_SYSTEM_PROMPT_CHARS && (end.ends_with("Output only the prompt.") || end.ends_with("Output only the JSON object.")));
         }
@@ -631,6 +648,7 @@ mod tests {
             (crate::config::FIBO2_EDIT, FIBO2_T2I_PROMPT),
             (crate::config::MOSS_IMAGE_SFT, MOSS_T2I_PROMPT),
             (crate::config::SENSENOVA_U16, SENSENOVA_T2I_PROMPT),
+            (crate::config::MINIMAX_H3, MINIMAX_H3_T2I_PROMPT),
         ] {
             assert_eq!(model_prompt(model, PromptKind::New), Some(want), "{model}");
         }

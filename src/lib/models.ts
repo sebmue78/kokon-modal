@@ -14,6 +14,8 @@ export interface CatalogModel {
   hint: string;
   /** What it is, for Settings → Models. */
   about: string;
+  /** Fork: terms to read before the download (licence limits, untested), shown before every download of it. */
+  notice?: string;
 }
 
 export const CATALOG_MODELS: Record<string, CatalogModel> = {
@@ -81,7 +83,24 @@ export const CATALOG_MODELS: Record<string, CatalogModel> = {
     about:
       "SenseNova's 8B model that draws directly in pixels, made for stylish portraits, posters and illustrations at about 4 MP (2048×2048). It runs its full 50 steps with CFG, so it is slow: about 2 minutes per image at Fast and 3.5 minutes at Best on an RTX 3090. One file holds the whole model (12 to 21 GB, chosen for your card). LoRAs don't apply to it yet. Describe the style, composition, light and texture, or turn on Prompt+: another installed model (Qwen-Image 2.1 first) writes the prompt, which adds a model load. Text to image only: no edits, brushed changes or Expand yet. Apache-2.0, commercial use allowed.",
   },
+  // MiniMax's image model: 6 steps without CFG; its licence excludes some countries (notice).
+  "minimax-h3-image": {
+    name: "MiniMax H3 Image",
+    full: "MiniMax H3 Image (experimental)",
+    hint: "Experimental: large, detailed new images at 4 MP and more (text to image only; licence excludes the EU, UK, South Korea and USA)",
+    about:
+      "MiniMax's image model, distilled to 6 steps without CFG. It works best with large images, so its presets start at 4 MP (2048×2048) and go to 9 MP. Large download: the image model (9 to 22 GB, chosen for your card), an 18.2 GB text encoder (Qwen3-VL 32B, kept in system memory) and a 1.2 GB decoder. Write a detailed English description of the whole picture, or turn on Prompt+: another installed model (Qwen-Image 2.1 first) writes it in MiniMax's style, which adds a model load. Text to image only for now.",
+    notice:
+      "Experimental and untested: the Kokon Modal team has not run this model, because MiniMax's licence does not allow its use in the European Union, the United Kingdom, South Korea or the USA. Kokon Modal blocks nothing: check the MiniMax H3 Image Community License (huggingface.co/MiniMaxAI/MiniMax-H3-Image) and whether you may use it where you are.",
+  },
 };
+
+/** Fork: the question before a catalog model's download, with its notice when it has one. */
+export function downloadQuestion(id: string, name: string): string {
+  const notice = CATALOG_MODELS[id]?.notice;
+  const ask = `${name} is not downloaded yet. Download it now? Kokon Modal switches to it when the download is done.`;
+  return notice ? `${notice}\n\n${ask}` : ask;
+}
 
 /** The catalog ids, e.g. for the "<id>:<preset>" label of a running download. */
 export const CATALOG_IDS = Object.keys(CATALOG_MODELS);

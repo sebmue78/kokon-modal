@@ -506,7 +506,7 @@ impl ServerManager {
         if let Ok(caps) = client.capabilities(Duration::from_secs(3)).await {
             let rec = rec.filter(|r| r.port == port);
             // The right kind of server too: switching Kokon's Mac engine on or off restarts ours.
-            if caps.model_matches(&profile.diffusion_model) && caps.supports_img_gen() && caps.is_mac_engine() == cfg.uses_mac_engine() {
+            if caps.model_matches(&profile.diffusion_model) && caps.makes_images() && caps.is_mac_engine() == cfg.uses_mac_engine() {
                 let owned = rec.is_some();
                 if let Some(r) = &rec
                     && self.inner.lock().unwrap().tail_stop.is_none()
