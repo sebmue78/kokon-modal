@@ -28,7 +28,8 @@
   Qwen-Image 2.1 keeps running on Kokon's own Mac engine (GPU, matrix unit and Neural Engine together; its
   matrix products already run as fast as Apple's MLX on the Mac it was measured on, so there is no separate
   MLX build). The new
-  stable-diffusion.cpp engine runs the other models, LoRAs and smaller Macs. It was built and start-tested
-  on GitHub's Macs but not yet on a real Mac: reports are welcome.
+  stable-diffusion.cpp engine runs the other models, LoRAs and smaller Macs. It was built on GitHub's Intel
+  Macs (one engine for Intel and Apple Silicon) and start-tested there, but not yet on an Apple Silicon Mac:
+  reports are welcome.
 - Version numbers: 1.0 starts Kokon Modal's own count (1.0.1039 = 1.0, build 39); until now they followed
   Kokon's (0.12.1038). Updates from 0.12 work as before.
