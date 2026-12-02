@@ -218,8 +218,9 @@ jobs:
 
   publish:
     needs: [version, windows, mac]
-    # Windows is required; a Mac build that failed leaves the Mac out of this release (the notes say so).
-    if: ${{ !cancelled() && needs.windows.result == 'success' }}
+    # Windows and Mac are both required: GitHub's Mac runners are sometimes not available (the job is
+    # cancelled after a wait), and a release must not go out without the Mac app. Rerun the failed jobs then.
+    if: ${{ !cancelled() && needs.windows.result == 'success' && needs.mac.result == 'success' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
