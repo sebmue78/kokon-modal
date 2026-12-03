@@ -72,6 +72,27 @@ fn minimax_h3_plans_its_6_step_schedule_at_4_mp_and_more() {
 }
 
 #[test]
+fn minimax_h3_never_tiles_its_decoder() {
+    // Kokon's tiles gave its ViT decoder a 16-pixel grid (config::RecommendedSettings::vae_untiled).
+    let rec = RecommendedSettings::minimax_h3();
+    let r = GenerationRequest { prompt: "a street market at dusk".into(), advanced: crate::planner::AdvancedOptions { vae_tiling: Some(true), ..Default::default() }, ..Default::default() };
+    for inputs in [
+        PlanInputs { vram_total_mib: Some(24 * 1024), server_vae_tiling: true, sage_attention: true, ..Default::default() },
+        PlanInputs { vram_total_mib: Some(24 * 1024), server_vae_tiling: true, vulkan: true, ..Default::default() },
+        PlanInputs { vram_total_mib: Some(16 * 1024), metal: true, unified_memory: true, ..Default::default() },
+    ] {
+        let p = plan(&r, &inputs, &rec).unwrap();
+        assert!(!p.vae_tiling, "{inputs:?}");
+        let opts = crate::pipeline::BackendOptions { server_vae_tile_size: 768, ..Default::default() };
+        let j = crate::pipeline::prepare(&p, &r.prompt, 1, &[], None, &opts).unwrap();
+        assert!(j.request.vae_tiling_params.as_ref().is_some_and(|t| !t.enabled), "tiling sent off to a tiling server");
+    }
+    // The other models keep tiling as before.
+    let qwen = plan(&r, &PlanInputs { vram_total_mib: Some(24 * 1024), vulkan: true, ..Default::default() }, &RecommendedSettings::default()).unwrap();
+    assert!(qwen.vae_tiling);
+}
+
+#[test]
 fn minimax_h3_borrows_a_prompt_writer() {
     let dir = tempfile::tempdir().unwrap();
     let c = h3_cfg(dir.path(), "24gb");

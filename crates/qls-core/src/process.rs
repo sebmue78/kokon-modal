@@ -94,7 +94,8 @@ pub fn build_server_args(cfg: &AppConfig, profile: &ModelProfile) -> Vec<String>
         a.push("--mmap".into());
     }
     if cfg.flash_attention {
-        a.push("--fa".into());
+        // `--fa` is deprecated since the 1.0 engine (it logs a warning); this is its replacement.
+        a.extend(["--flash-attn".into(), "on".into()]);
     }
     if cfg.uses_sage_attention() {
         // Falls back to flash/default attention for layers it can't handle.
@@ -134,7 +135,8 @@ pub fn build_server_args(cfg: &AppConfig, profile: &ModelProfile) -> Vec<String>
         // Direct convolutions in the upscaler (it only affects UNet/ControlNet models besides,
         // never Qwen). MoSR at 1472², 768 px tiles on an RTX 5070 Ti: CUDA 3.8 s / +2.4 GB →
         // 3.1 s / +1.55 GB; Vulkan +4.2 GB → +1.25 GB. On Metal it is ~4x slower (M2 Pro).
-        a.push("--diffusion-conv-direct".into());
+        // The 1.0 engine's replacement for the deprecated `--diffusion-conv-direct`.
+        a.extend(["--conv-direct".into(), "auto,diffusion=on,controlnet=on".into()]);
     }
     if cfg.vram_reserve_gib > 0.0 {
         // A negative --max-vram reserves that much free VRAM (sd-server --help).
@@ -598,8 +600,11 @@ impl ServerManager {
         tracing::info!("starting {} {}", exe.display(), args.join(" "));
 
         let mut cmd = std::process::Command::new(exe);
+        // The engine's own folder: ggml loads every backend DLL it finds there and in the working
+        // directory, so the Vulkan engine started from the main folder also loaded the CUDA engine's
+        // ggml-cuda.dll (two drivers on one card; Kokon Modal 1.0, RTX 3090, Windows 11).
         cmd.args(&args)
-            .current_dir(&cfg.sdcpp_dir)
+            .current_dir(exe.parent().unwrap_or(cfg.sdcpp_dir.as_path()))
             .stdin(std::process::Stdio::null())
             .stdout(file.try_clone().map_err(|e| fail(e.into()))?)
             .stderr(file);
@@ -906,9 +911,10 @@ mod tests {
         assert!(t.contains("--backend diffusion=cuda0,vae=cuda1,te=cuda1"), "{t}");
         assert_eq!(t.matches("--backend").count(), 1, "{t}");
         assert!(!t.contains("--params-backend"), "{t}");
-        assert!(s.contains("--fa --sage-attn --vae-tiling --vae-tile-size 768 --vae-tile-overlap 0.125"));
+        assert!(s.contains("--flash-attn on --sage-attn --vae-tiling --vae-tile-size 768 --vae-tile-overlap 0.125"));
         assert!(s.contains("--model-args qwen_image_2_1_prefix_cache_type=q8_0 --eager-load"));
-        assert!(s.ends_with("--diffusion-conv-direct --max-vram -1"));
+        assert!(s.ends_with("--conv-direct auto,diffusion=on,controlnet=on --max-vram -1"));
+        assert!(!s.contains("--fa ") && !s.contains("--diffusion-conv-direct"), "deprecated options: {s}");
         assert!(!s.contains("0.0.0.0"));
         assert!(!s.contains("--hires-upscalers-dir"), "missing folder is not passed");
         assert!(!s.contains("upscale-tile-size"), "the tile size is sent with each request");
@@ -927,7 +933,7 @@ mod tests {
             let a = build_server_args(&cfg, cfg.profile());
             let i = a.iter().position(|x| x == "--hires-upscalers-dir").unwrap();
             assert_eq!(a[i + 1], cfg.upscalers_dir().to_string_lossy());
-            assert_eq!(a.iter().any(|x| x == "--diffusion-conv-direct"), direct, "{backend:?}: direct convolutions are ~4x slower on Metal");
+            assert_eq!(a.iter().any(|x| x == "--conv-direct"), direct, "{backend:?}: direct convolutions are ~4x slower on Metal");
             assert!(!a.join(" ").contains("upscale-tile-size"));
         }
     }
@@ -1004,7 +1010,7 @@ mod tests {
         assert!(!s.contains("--eager-load"));
         assert!(s.contains("--backend diffusion=cuda0,vae=cuda0,te=cpu"));
         assert!(s.contains("--max-vram -1.5"));
-        assert!(!s.contains("--fa"));
+        assert!(!s.contains("--flash-attn"));
         assert!(!s.contains("--sage-attn"));
         assert!(!s.contains("--vae-tiling"));
         assert!(s.ends_with("--vae-conv-direct"));
@@ -1023,7 +1029,7 @@ mod tests {
         cfg.gpu_backend = crate::config::GpuBackend::Vulkan;
         let s = build_server_args(&cfg, cfg.profile()).join(" ");
         assert!(s.contains("--backend vulkan0 --params-backend te=cpu"), "{s}");
-        assert!(s.contains("--fa"));
+        assert!(s.contains("--flash-attn on"));
         assert!(!s.contains("--sage-attn"), "SageAttention is CUDA only");
         assert!(s.contains("qwen_image_2_1_prefix_cache_type=q8_0"));
         assert!(s.contains("--vae-tiling --vae-tile-size 512 "), "the default 768 is capped: {s}");
@@ -1038,7 +1044,7 @@ mod tests {
         let mut cfg = AppConfig::default();
         cfg.gpu_backend = crate::config::GpuBackend::Metal;
         let s = build_server_args(&cfg, cfg.profile()).join(" ");
-        assert!(s.contains("--backend mtl0 --auto-fit off --mmap --fa"), "RAM placement runs everything on the GPU: {s}");
+        assert!(s.contains("--backend mtl0 --auto-fit off --mmap --flash-attn on"), "RAM placement runs everything on the GPU: {s}");
         assert!(!s.contains("--params-backend") && !s.contains("--sage-attn"));
         assert!(s.contains("--mmap") && s.contains("--eager-load"));
         cfg.text_encoder_placement = TextEncoderPlacement::Disk;

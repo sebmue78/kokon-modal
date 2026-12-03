@@ -91,7 +91,7 @@ export const CATALOG_MODELS: Record<string, CatalogModel> = {
     about:
       "MiniMax's image model, distilled to 6 steps without CFG. It works best with large images, so its presets start at 4 MP (2048×2048) and go to 9 MP. Large download: the image model (9 to 22 GB, chosen for your card), an 18.2 GB text encoder (Qwen3-VL 32B, kept in system memory) and a 1.2 GB decoder. Write a detailed English description of the whole picture, or turn on Prompt+: another installed model (Qwen-Image 2.1 first) writes it in MiniMax's style, which adds a model load. Text to image only for now.",
     notice:
-      "Experimental and untested: the Kokon Modal team has not run this model, because MiniMax's licence does not allow its use in the European Union, the United Kingdom, South Korea or the USA. Kokon Modal blocks nothing: check the MiniMax H3 Image Community License (huggingface.co/MiniMaxAI/MiniMax-H3-Image) and whether you may use it where you are.",
+      "Experimental and untested: the Kokon Modal team has not run this model, because MiniMax's licence does not allow its use in the European Union, the United Kingdom, South Korea or the USA. Kokon Modal blocks nothing: check the MiniMax H3 Image Community License (huggingface.co/MiniMaxAI/MiniMax-H3-Image) and whether you may use it where you are. Known issue: it does not run on the Vulkan engine yet.",
   },
 };
 
