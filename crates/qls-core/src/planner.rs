@@ -1309,7 +1309,7 @@ pub fn plan(req: &GenerationRequest, inputs: &PlanInputs, rec: &RecommendedSetti
     // The server's `--vae-tiling` is only a fallback on large GPUs: a decode within the
     // budget is sent with tiling turned off (only an explicit choice overrides).
     // Vulkan tiles every decode (`VULKAN_VAE_TILE`).
-    let vae_tiling = adv.vae_tiling.unwrap_or(inputs.vulkan || server_tiling || auto_tiling);
+    let vae_tiling = !rec.vae_untiled && adv.vae_tiling.unwrap_or(inputs.vulkan || server_tiling || auto_tiling);
     if vae_tiling && adv.vae_tiling.is_none() && !inputs.server_vae_tiling && !inputs.vulkan && !quick_upscale {
         optimized = true;
         notes.push("Memory optimization enabled for this size.".into());

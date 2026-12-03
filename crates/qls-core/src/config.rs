@@ -232,6 +232,12 @@ pub struct RecommendedSettings {
     /// Image: sd.cpp's `minimax-h3-image` preset). Empty: the server's or the other options above.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub fixed_sigmas: Vec<f32>,
+    /// Fork: Kokon never tiles the VAE decode (sends tiling off, whatever the card or setting). MiniMax H3
+    /// Image's ViT decoder made a 16-pixel grid over the whole image when decoded in Kokon's tiles (1088×736
+    /// on CUDA, 512 on Vulkan); untiled, with the engine's own split, the same seed and prompt came out
+    /// clean (RTX 3090, Windows 11, 2048², 2026-12-03).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub vae_untiled: bool,
     /// Fork: Qwen-Image 2.1's own schedule (resolution shift) without the 0.02 terminal stretch the
     /// server adds (`planner::qwen21_sigmas`): what speed LoRAs of the full model were distilled
     /// for (chatrlabs' Omni Turbo LoRA: Diffusers' default with `shift_terminal=None`). Set by
@@ -283,6 +289,7 @@ impl Default for RecommendedSettings {
             steps: 8,
             turbo_sigmas: true,
             fixed_sigmas: Vec::new(),
+            vae_untiled: false,
             no_terminal_shift: false,
             simple_flow_shift: 0.0,
             reference_edits: true,
@@ -313,6 +320,7 @@ impl RecommendedSettings {
             steps: 8,
             turbo_sigmas: false,
             fixed_sigmas: Vec::new(),
+            vae_untiled: false,
             no_terminal_shift: false,
             simple_flow_shift: 0.0,
             reference_edits: false,
@@ -340,6 +348,7 @@ impl RecommendedSettings {
             steps: 20,
             turbo_sigmas: false,
             fixed_sigmas: Vec::new(),
+            vae_untiled: false,
             no_terminal_shift: false,
             simple_flow_shift: 0.0,
             reference_edits: false,
@@ -385,6 +394,7 @@ impl RecommendedSettings {
             steps: 50,
             turbo_sigmas: false,
             fixed_sigmas: Vec::new(),
+            vae_untiled: false,
             no_terminal_shift: false,
             simple_flow_shift: 0.0,
             reference_edits: false,
@@ -411,6 +421,7 @@ impl RecommendedSettings {
             max_side: 4096,
             steps: 6,
             fixed_sigmas: MINIMAX_H3_IMAGE_SIGMAS.to_vec(),
+            vae_untiled: true,
             cfg_scale: 1.0,
             ..Self::sensenova_u16()
         }
@@ -431,6 +442,7 @@ impl RecommendedSettings {
             steps: 20,
             turbo_sigmas: false,
             fixed_sigmas: Vec::new(),
+            vae_untiled: false,
             no_terminal_shift: false,
             simple_flow_shift: 0.0,
             reference_edits: true,
@@ -471,6 +483,7 @@ impl RecommendedSettings {
             steps: 16,
             turbo_sigmas: false,
             fixed_sigmas: Vec::new(),
+            vae_untiled: false,
             no_terminal_shift: false,
             simple_flow_shift: 0.0,
             reference_edits: true,
