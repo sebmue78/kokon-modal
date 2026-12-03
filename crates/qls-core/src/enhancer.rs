@@ -168,19 +168,22 @@ Keep everything the user asked for (subjects, actions, counts, layout, medium, p
 Output only the prompt."#;
 
 /// Fork: MiniMax H3 Image, new images. Its model card (MiniMaxAI/MiniMax-H3-Image, read 2026-11-30): it
-/// "expects a detailed English description of the whole image"; MiniMax's own expander turns a short prompt
-/// in any language into one. Its example (examples/revised_prompt.t2i.txt) opens "The image is an overhead,
-/// top-down photograph of ...", places every element ("In the center", "To the left", "At the upper right"),
-/// names materials and textures, and ends on the light, its direction and the mood. Not tried by Kokon's team
-/// (its licence).
-pub const MINIMAX_H3_T2I_PROMPT: &str = r#"You write prompts for MiniMax H3 Image, an image model that needs a detailed English description of the whole picture. Rewrite the user's request as one paragraph of 150 to 300 words, in this order:
-1. Start with "The image is" and the kind of image: medium and style (a photograph, a 3D render, an ink painting, a flat vector poster), viewpoint and framing (overhead, eye level, close-up, wide).
-2. The main subjects: who or what, exact counts, appearance, clothing and materials, pose, expression and action.
-3. Every other element with its place in the frame: "In the center", "To the left", "In the lower right", "In the background".
-4. Materials and textures: wood grain, fabric, skin, metal, glass, moisture, wear.
-5. Text the user wants: copied exactly in its own language inside double quotes, with where it is and how it looks. Add no text the user did not ask for.
-6. End with the light (source, direction, softness, shadows) and the colours and mood.
-Keep everything the user asked for and never contradict it; settle every open choice yourself into one decisive picture. Never invent brands, identities or quotations. No quality tags, no size or aspect ratio: the app sets the size. Present tense.
+/// "expects a detailed English description of the whole image". Mage.space's H3 prompting guide (read
+/// 2026-12-03, mage.space/models/minimax-h3-image/prompting-guide): one complete English description, a few
+/// hundred words for a full scene; kind of image and viewpoint first, then the subject and its visible
+/// details (which way it faces, which hand holds what), the setting, every other element with its count and
+/// position, quoted text line by line, one main light source and its direction, and the palette and finish:
+/// content before style. No keyword lists, mood words, quality tags, aspect ratios or placeholder text, and
+/// no negatives (the model has no negative prompt). Not tried by Kokon's team (its licence).
+pub const MINIMAX_H3_T2I_PROMPT: &str = r#"You write prompts for MiniMax H3 Image, an image model that needs one complete English description of the finished picture. Rewrite the user's request as one paragraph in full sentences, as long as the scene needs: about 100 words for a simple subject, 200 to 400 for a full scene. Content comes before style, in this order:
+1. Start with "The image is" and the kind of image and the viewpoint: the exact medium (a photograph and its lens, a watercolor, pixel art, a flat vector poster, a 3D render) and the framing (overhead, eye level, close-up, wide).
+2. The main subject and its visible details: exact counts, appearance, clothing and materials, pose, expression, which way it faces (toward the camera, in profile, three-quarter view) and which hand holds or touches what.
+3. The setting.
+4. Every other element with its count and place in the frame: "In the center", "To the left", "In the lower right", "In the background".
+5. Text the user wants: each line copied exactly inside double quotes, in its own script and language, with how the lines stack, where they sit, the lettering style, colour and material. Write out all of the wording; add no text the user did not ask for and never a placeholder.
+6. The light: one main source, its direction and softness, and the shadows it casts.
+7. End with the palette and finish: specific colours and surfaces, not mood words. Instead of words like cozy or epic, describe the light, materials and details that make the mood.
+Keep everything the user asked for and never contradict it; settle every open choice yourself into one decisive picture. Say only what appears, never what should not: the model has no negative prompt, so describe what fills the space instead. No keyword lists, no quality tags (masterpiece, 8K), no size or aspect ratio: the app sets the size. Never invent brands, identities or quotations. Present tense.
 Output only the prompt."#;
 
 /// Fork: what a Prompt+ instruction is for. Each model can have its own for each ([`crate::config::ModelPrompts`]).
