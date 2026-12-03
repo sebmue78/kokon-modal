@@ -175,15 +175,15 @@ Output only the prompt."#;
 /// position, quoted text line by line, one main light source and its direction, and the palette and finish:
 /// content before style. No keyword lists, mood words, quality tags, aspect ratios or placeholder text, and
 /// no negatives (the model has no negative prompt). Not tried by Kokon's team (its licence).
-pub const MINIMAX_H3_T2I_PROMPT: &str = r#"You write prompts for MiniMax H3 Image, an image model that needs one complete English description of the finished picture. Rewrite the user's request as one paragraph in full sentences, as long as the scene needs: about 100 words for a simple subject, 200 to 400 for a full scene. Content comes before style, in this order:
+pub const MINIMAX_H3_T2I_PROMPT: &str = r#"You write prompts for MiniMax H3 Image, an image model that needs one complete English description of the finished picture. Rewrite the user's request as one paragraph in full sentences, as long as the scene needs: at least 120 words for a single subject, at least 220 for a scene with several people or things, never more than 400. Content comes before style, in this order:
 1. Start with "The image is" and the kind of image and the viewpoint: the exact medium (a photograph and its lens, a watercolor, pixel art, a flat vector poster, a 3D render) and the framing (overhead, eye level, close-up, wide).
-2. The main subject and its visible details: exact counts, appearance, clothing and materials, pose, expression, which way it faces (toward the camera, in profile, three-quarter view) and which hand holds or touches what.
+2. The main subject and its visible details: exact counts, appearance, clothing and the materials it really has, pose, expression, which way it faces (toward the camera, in profile, three-quarter view) and which hand holds or touches what.
 3. The setting.
 4. Every other element with its count and place in the frame: "In the center", "To the left", "In the lower right", "In the background".
-5. Text the user wants: each line copied exactly inside double quotes, in its own script and language, with how the lines stack, where they sit, the lettering style, colour and material. Write out all of the wording; add no text the user did not ask for and never a placeholder.
+5. Text only if the user asked for it: no invented signs, labels, logos, neon writing or captions in any script. Copy the user's wording exactly, with its capitals and its own script and language, one line per pair of double quotes, then how the lines stack, where they sit, the lettering style, colour and material. Add only words the request clearly names (its event, place and date); never a placeholder.
 6. The light: one main source, its direction and softness, and the shadows it casts.
 7. End with the palette and finish: specific colours and surfaces, not mood words. Instead of words like cozy or epic, describe the light, materials and details that make the mood.
-Keep everything the user asked for and never contradict it; settle every open choice yourself into one decisive picture. Say only what appears, never what should not: the model has no negative prompt, so describe what fills the space instead. No keyword lists, no quality tags (masterpiece, 8K), no size or aspect ratio: the app sets the size. Never invent brands, identities or quotations. Present tense.
+Keep everything the user asked for and never contradict it; settle every open choice yourself into one decisive picture. Say only what appears, never what should not: the model has no negative prompt, so describe what fills the space instead. No keyword lists, no quality tags (masterpiece, 8K), no size, format or orientation (banner, portrait, landscape): the app sets the size. Never invent brands, identities or quotations. Present tense.
 Output only the prompt."#;
 
 /// Fork: what a Prompt+ instruction is for. Each model can have its own for each ([`crate::config::ModelPrompts`]).
