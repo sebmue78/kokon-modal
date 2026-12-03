@@ -29,7 +29,7 @@ pub enum FileKind {
 /// Release of the engine builds below. Written into [`ENGINE_MARKER`] after extraction, so an
 /// engine of another release (files present, marker missing or different) is updated. A newer
 /// release published in the engine manifest replaces these at runtime ([`engine_tag`]).
-pub const ENGINE_TAG: &str = "kokon-1175-eec7cb6";
+pub const ENGINE_TAG: &str = "kokon-1176-230f533";
 /// Kokon Modal's stable-diffusion.cpp fork: its own engine builds since 1.0 (upstream plus Kokon's
 /// patches, `.github/workflows/kokon.yml` on branch `kokon-next`). Manifest releases must come from here.
 pub const ENGINE_REPO: &str = "https://github.com/sebmue78/stable-diffusion.cpp";
@@ -123,7 +123,7 @@ impl Download {
 /// (smoke-tested on Ubuntu 22.04/24.04, Debian 12, Fedora 40/42); macOS for 15.0, universal, built
 /// on GitHub's Intel Macs (the Apple Silicon runners were not available to the fork).
 /// Sizes and SHA-256 from GitHub's asset digests.
-const KOKON_RELEASE: &str = "https://github.com/sebmue78/stable-diffusion.cpp/releases/tag/kokon-1175-eec7cb6";
+const KOKON_RELEASE: &str = "https://github.com/sebmue78/stable-diffusion.cpp/releases/tag/kokon-1176-230f533";
 /// Upstream release the Windows CUDA runtime comes from (CUDA 12.8.1, the version the engines
 /// are built with).
 #[cfg(not(target_os = "linux"))]
@@ -138,12 +138,12 @@ pub const ENGINE_CUDA: Download = Download {
     id: "engine_cuda",
     label: "stable-diffusion.cpp (CUDA 12)",
     kind: FileKind::Engine,
-    url: "https://github.com/sebmue78/stable-diffusion.cpp/releases/download/kokon-1175-eec7cb6/sd-kokon-eec7cb6-bin-win-cuda12-x64.zip",
+    url: "https://github.com/sebmue78/stable-diffusion.cpp/releases/download/kokon-1176-230f533/sd-kokon-230f533-bin-win-cuda12-x64.zip",
     fallback_urls: &[],
     page: KOKON_RELEASE,
     size: WIN_CUDA_SIZE,
     sha256: WIN_CUDA_SHA256,
-    dest: "sd-kokon-eec7cb6-bin-win-cuda12-x64.zip",
+    dest: "sd-kokon-230f533-bin-win-cuda12-x64.zip",
     provides: &["sd-server.exe", "stable-diffusion.dll", "ggml-cuda.dll"],
     engine_tag: Some(ENGINE_TAG),
 };
@@ -172,12 +172,12 @@ pub const ENGINE_VULKAN: Download = Download {
     id: "engine_vulkan",
     label: "stable-diffusion.cpp (Vulkan)",
     kind: FileKind::Engine,
-    url: "https://github.com/sebmue78/stable-diffusion.cpp/releases/download/kokon-1175-eec7cb6/sd-kokon-eec7cb6-bin-win-vulkan-x64.zip",
+    url: "https://github.com/sebmue78/stable-diffusion.cpp/releases/download/kokon-1176-230f533/sd-kokon-230f533-bin-win-vulkan-x64.zip",
     fallback_urls: &[],
     page: KOKON_RELEASE,
     size: WIN_VULKAN_SIZE,
     sha256: WIN_VULKAN_SHA256,
-    dest: "engine-vulkan/sd-kokon-eec7cb6-bin-win-vulkan-x64.zip",
+    dest: "engine-vulkan/sd-kokon-230f533-bin-win-vulkan-x64.zip",
     provides: &["engine-vulkan/sd-server.exe", "engine-vulkan/stable-diffusion.dll", "engine-vulkan/ggml-vulkan.dll"],
     engine_tag: Some(ENGINE_TAG),
 };
@@ -189,12 +189,12 @@ pub const ENGINE_CUDA: Download = Download {
     id: "engine_cuda",
     label: "stable-diffusion.cpp (CUDA 12)",
     kind: FileKind::Engine,
-    url: "https://github.com/sebmue78/stable-diffusion.cpp/releases/download/kokon-1175-eec7cb6/sd-kokon-eec7cb6-bin-Linux-Ubuntu-22.04-x86_64-cuda12.zip",
+    url: "https://github.com/sebmue78/stable-diffusion.cpp/releases/download/kokon-1176-230f533/sd-kokon-230f533-bin-Linux-Ubuntu-22.04-x86_64-cuda12.zip",
     fallback_urls: &[],
     page: KOKON_RELEASE,
     size: LINUX_CUDA_SIZE,
     sha256: LINUX_CUDA_SHA256,
-    dest: "sd-kokon-eec7cb6-bin-Linux-Ubuntu-22.04-x86_64-cuda12.zip",
+    dest: "sd-kokon-230f533-bin-Linux-Ubuntu-22.04-x86_64-cuda12.zip",
     provides: &["sd-server", "libstable-diffusion.so", "libggml-cuda.so"],
     engine_tag: Some(ENGINE_TAG),
 };
@@ -221,12 +221,12 @@ pub const ENGINE_VULKAN: Download = Download {
     id: "engine_vulkan",
     label: "stable-diffusion.cpp (Vulkan)",
     kind: FileKind::Engine,
-    url: "https://github.com/sebmue78/stable-diffusion.cpp/releases/download/kokon-1175-eec7cb6/sd-kokon-eec7cb6-bin-Linux-Ubuntu-22.04-x86_64-vulkan.zip",
+    url: "https://github.com/sebmue78/stable-diffusion.cpp/releases/download/kokon-1176-230f533/sd-kokon-230f533-bin-Linux-Ubuntu-22.04-x86_64-vulkan.zip",
     fallback_urls: &[],
     page: KOKON_RELEASE,
     size: LINUX_VULKAN_SIZE,
     sha256: LINUX_VULKAN_SHA256,
-    dest: "engine-vulkan/sd-kokon-eec7cb6-bin-Linux-Ubuntu-22.04-x86_64-vulkan.zip",
+    dest: "engine-vulkan/sd-kokon-230f533-bin-Linux-Ubuntu-22.04-x86_64-vulkan.zip",
     provides: &["engine-vulkan/sd-server", "engine-vulkan/libstable-diffusion.so", "engine-vulkan/libggml-vulkan.so"],
     engine_tag: Some(ENGINE_TAG),
 };
@@ -237,35 +237,35 @@ pub const ENGINE_METAL: Download = Download {
     id: "engine_metal",
     label: "stable-diffusion.cpp (Metal)",
     kind: FileKind::Engine,
-    url: "https://github.com/sebmue78/stable-diffusion.cpp/releases/download/kokon-1175-eec7cb6/sd-kokon-eec7cb6-bin-Darwin-macOS-15.0-universal.zip",
+    url: "https://github.com/sebmue78/stable-diffusion.cpp/releases/download/kokon-1176-230f533/sd-kokon-230f533-bin-Darwin-macOS-15.0-universal.zip",
     fallback_urls: &[],
     page: KOKON_RELEASE,
     size: MACOS_METAL_SIZE,
     sha256: MACOS_METAL_SHA256,
-    dest: "engine-metal/sd-kokon-eec7cb6-bin-Darwin-macOS-15.0-universal.zip",
+    dest: "engine-metal/sd-kokon-230f533-bin-Darwin-macOS-15.0-universal.zip",
     provides: &["engine-metal/sd-server", "engine-metal/libstable-diffusion.dylib"],
     engine_tag: Some(ENGINE_TAG),
 };
 
-// From the kokon-1175-eec7cb6 release (GitHub asset digests, run 46788114077).
+// From the kokon-1176-230f533 release (GitHub asset digests, run 47094162521).
 #[cfg(not(target_os = "linux"))]
-const WIN_CUDA_SIZE: u64 = 428_232_028;
+const WIN_CUDA_SIZE: u64 = 428_207_398;
 #[cfg(not(target_os = "linux"))]
-const WIN_CUDA_SHA256: &str = "360250727f4e60cc515f9e5e46ce92ba5d0e813ca35cceb5eaa02f7b0976d4cc";
+const WIN_CUDA_SHA256: &str = "9b62e81dc0d01d2b3bb5db419e6e2ec8f804627fac8bb3510f869e2d46b6d5bf";
 #[cfg(not(target_os = "linux"))]
-const WIN_VULKAN_SIZE: u64 = 31_237_778;
+const WIN_VULKAN_SIZE: u64 = 31_241_426;
 #[cfg(not(target_os = "linux"))]
-const WIN_VULKAN_SHA256: &str = "ebd6a744e1b09d7e814f704b7f4d265bf2107771106f4636076368eaf421d21c";
+const WIN_VULKAN_SHA256: &str = "7ad24f89fc103875dc17e33cc44661c628b8455be7009d2dafe6aff3f13f1ad6";
 #[cfg(target_os = "linux")]
-const LINUX_CUDA_SIZE: u64 = 439_873_828;
+const LINUX_CUDA_SIZE: u64 = 439_856_231;
 #[cfg(target_os = "linux")]
-const LINUX_CUDA_SHA256: &str = "ec2ee01d6ab4938aa69abc67bf0b0462a63f4adc47e9808ba0a738dc69305322";
+const LINUX_CUDA_SHA256: &str = "8806dc5daf9d7649cfc6e25777f631d4c910622e8834cc078987b94ab9742d71";
 #[cfg(target_os = "linux")]
-const LINUX_VULKAN_SIZE: u64 = 41_972_854;
+const LINUX_VULKAN_SIZE: u64 = 41_974_434;
 #[cfg(target_os = "linux")]
-const LINUX_VULKAN_SHA256: &str = "a50904264dd473f27b2b61930195ade001eb69bfd8a203bf633830c4132497be";
-const MACOS_METAL_SIZE: u64 = 43_200_358;
-const MACOS_METAL_SHA256: &str = "0e4276307d1350cbbd2b72429f2e4a76fd99499e87857eb1b98ba1fa2bbf4927";
+const LINUX_VULKAN_SHA256: &str = "3e3f9103b42228b5a79f2ab0a53504951b9864af212890ba61342b27b0b81e83";
+const MACOS_METAL_SIZE: u64 = 43_203_357;
+const MACOS_METAL_SHA256: &str = "da62200330a9efd1bcf404b8f874e8e7f38e26ae9b271b2f2ddf2914a266da82";
 
 /// The engine files of a backend, in download order: the engine manifest's release when one
 /// newer than the built-in pins was applied ([`apply_engine_release`]), else the pins.
@@ -1584,8 +1584,8 @@ mod tests {
     #[test]
     fn engine_manifest_overrides_only_newer_releases() {
         let _guard = ENGINE_TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-        assert_eq!(release_number(ENGINE_TAG), Some(1175));
-        assert_eq!(apply_engine_release(&manifest(1175), "0.10.0"), Ok(false), "same as built in");
+        assert_eq!(release_number(ENGINE_TAG), Some(1176));
+        assert_eq!(apply_engine_release(&manifest(1176), "0.10.0"), Ok(false), "same as built in");
         assert_eq!(engine_tag(), ENGINE_TAG);
         assert_eq!(apply_engine_release(&manifest(1200), "0.9.4"), Ok(false), "too old an app");
         assert_eq!(apply_engine_release(&manifest(1200), "0.10.0"), Ok(true));
