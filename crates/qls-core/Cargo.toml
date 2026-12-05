@@ -32,6 +32,8 @@ zip = { version = "8.6.0", default-features = false, features = ["deflate"] }
 # llama.cpp ships its macOS and Linux builds as .tar.gz (the Prompt+ writer).
 flate2 = "1.1"
 tar = "0.4"
+# Moss-Frame's INT8 checkpoint becomes a GGUF after its download (int8_gguf.rs): f16 block scales.
+half = "2.7"
 
 [target.'cfg(windows)'.dependencies]
 windows = { version = "0.62", features = ["Win32_Graphics_Dxgi", "Win32_Graphics_Imaging", "Win32_System_Com"] }

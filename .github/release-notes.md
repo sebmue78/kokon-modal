@@ -1,5 +1,17 @@
-**Kokon Modal 1.0 update: Gemma 4 as an optional Prompt+ writer, and better Prompt+ instructions for every model.**
+**Kokon Modal 1.0 update: Moss-Frame, Gemma 4 as an optional Prompt+ writer, better Prompt+ instructions for every model, and a switch for the AI watermark.**
 
+- **New model: Moss-Frame 1.0** (JCMODEL, a fine-tune of MOSS-Image): fast new images in 4 steps, in photo,
+  anime and painting styles, up to 1.5K; brushed changes and Expand. Its author publishes it only as a ComfyUI
+  INT8 file, so Kokon downloads that (5.4 GB), converts it once into a file the engine runs better (a minute or
+  two; about 7.6 GB of graphics memory instead of 13 to 19 GB, and no crash at 1536 px) and then deletes the
+  download. Leftovers of an interrupted conversion are removed at the next start. It uses MOSS-Image's text
+  encoder and decoder, so with MOSS-Image or Juggernaut Moss installed only the image model is new. About 4 s per
+  image at 1024 px on an RTX 3090. Start your prompt with the look you want, or use Prompt+ (its own
+  instructions, from the model card). Free to use, as its author confirmed.
+- **The invisible AI watermark can be turned off** (Settings → General → Invisible AI watermark). It stays on by
+  default: in the EU, the AI Act (Art. 50) requires images made with AI to be marked in a machine-readable way,
+  and the watermark is part of how Kokon Modal does that. Turned off, new images still say in their file
+  information that they were made with AI.
 - **Gemma 4 can write your Prompt+ texts (optional).** Settings → General → Prompt+ → "Write with Gemma 4"
   downloads Gemma 4 12B (Apache 2.0) and llama.cpp's official server, about 8 GB. Gemma then writes Prompt+
   for every model and sees your images with every model, also with FLUX.3, Krea 2, MOSS-Image, Juggernaut Moss

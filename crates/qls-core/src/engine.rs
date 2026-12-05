@@ -523,10 +523,12 @@ impl Engine {
     /// The invisible AI watermark (watermark.rs) in a result's pixels when it is AI-made
     /// (provenance::is_ai). An upscale or LUT of an import becomes AI-made when the import declared
     /// it (XMP or C2PA: kept, the Code of Practice's Measure 1.2) or still carries Kokon's mark.
-    /// Never fails the job: without the model the file keeps its XMP and a note says so.
+    /// Never fails the job: without the model the file keeps its XMP and a note says so. Fork: none
+    /// when turned off in Settings ([`AppConfig::ai_watermark`]).
     pub(crate) fn mark<'a>(&self, img: &'a image::RgbaImage, rec: &mut GenerationRecord, inputs: &[InputRecord]) -> std::borrow::Cow<'a, image::RgbaImage> {
         use std::borrow::Cow;
-        let dir = self.config().sdcpp_dir;
+        let cfg = self.config();
+        let dir = cfg.sdcpp_dir.clone();
         // An upscale or LUT changes no content: it is what its parent was (a LUT of a LUT of a
         // camera photo is no more AI-made than the photo).
         if matches!(rec.mode.as_str(), "upscale" | "lut")
@@ -543,6 +545,10 @@ impl Engine {
                 None if kokon() => rec.source_type = Some(crate::provenance::AI_TYPES[1].into()),
                 None => return Cow::Borrowed(img),
             }
+        }
+        // Fork: turned off in Settings; the file's XMP still marks it as made with AI.
+        if !cfg.ai_watermark {
+            return Cow::Borrowed(img);
         }
         match crate::watermark::embed(&dir, img) {
             Ok(Some(m)) => Cow::Owned(m),
@@ -2987,6 +2993,23 @@ mod tests {
         assert!(rec.notes.iter().all(|n| !n.contains("watermark")), "{:?}", rec.notes);
         let report = crate::provenance::check(&e.config().sdcpp_dir, &bytes).unwrap();
         assert_eq!((report["ai"].as_bool(), report["watermark"]["kokon"].as_bool()), (Some(true), Some(true)));
+        // Fork: turned off in Settings, no watermark; the file information still says AI.
+        let mut cfg = e.config();
+        cfg.ai_watermark = false;
+        e.set_config(cfg).unwrap();
+        let rec = e.save_layers(&format!("input:{}", input.id), None, false, None).unwrap();
+        let bytes = std::fs::read(&rec.file_path).unwrap();
+        assert!(crate::provenance::declared_ai_type(&bytes).is_some());
+        let saved = imaging::decode_image(&bytes).unwrap().pixels;
+        assert!(crate::watermark::detect(&e.config().sdcpp_dir, &saved).unwrap().is_none_or(|f| !f.kokon));
+    }
+
+    /// Fork: the watermark can be turned off (Settings → General): on unless the user turns it off.
+    #[test]
+    fn the_ai_watermark_is_on_by_default() {
+        assert!(AppConfig::default().ai_watermark);
+        let old: AppConfig = serde_json::from_str("{}").unwrap();
+        assert!(old.ai_watermark, "on for settings saved before the switch");
     }
 
     #[test]

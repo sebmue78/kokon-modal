@@ -3491,6 +3491,7 @@ dependencies = [
  "dirs",
  "flate2",
  "futures-util",
+ "half",
  "hex",
  "image",
  "ort",

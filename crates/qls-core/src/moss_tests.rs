@@ -142,3 +142,28 @@ fn juggernaut_shares_moss_files_and_borrows_a_prompt_writer() {
     c.use_official();
     assert!(c.prompt_writer().is_none(), "Qwen writes its own");
 }
+
+/// Fork: Moss-Frame 1.0: the GGUF made from its INT8 download, with MOSS-Image's text encoder,
+/// tokenizer and VAE; downloadable through the profile's missing files.
+#[test]
+fn moss_frame_shares_moss_files_and_is_made_from_its_int8_download() {
+    use crate::config::{MOSS_FRAME, MOSS_FRAME_PROFILE_ID};
+    let dir = tempfile::tempdir().unwrap();
+    let mut c = moss_cfg(dir.path(), "12gb");
+    let moss = c.profile().clone();
+    c.use_extra_catalog(MOSS_FRAME_PROFILE_ID);
+    let p = c.profile().clone();
+    assert_eq!((p.id.as_str(), p.model.as_str()), (MOSS_FRAME_PROFILE_ID, MOSS_FRAME));
+    assert_eq!(p.diffusion_model, catalog::MOSS_FRAME.path(dir.path()));
+    assert_eq!((&p.text_encoder, &p.vae, &p.tokenizer), (&moss.text_encoder, &moss.vae, &moss.tokenizer));
+    let rec = &p.recommended_settings;
+    assert_eq!((rec.steps, rec.cfg_scale, rec.simple_flow_shift, rec.sampler.as_str(), rec.text_to_image), (4, 1.0, 0.0, "euler", true));
+    assert_eq!(rec.area_quality, 1536 * 1536);
+    assert!(!p.writes_prompts());
+    // The GGUF is what the profile needs; the download behind it is the INT8 file, deleted after.
+    let d = catalog::profile_model_downloads(&p).into_iter().find(|d| d.id == catalog::MOSS_FRAME.id).unwrap();
+    assert_eq!(d.converted_from(), Some("moss-frame-v1.0-int8-4step.safetensors"));
+    assert!(d.url.contains("/resolve/405304c71b10c31780dd1a35840d37f939a8982a/"), "pinned to a revision");
+    assert_eq!(d.download_path(dir.path()).parent(), p.diffusion_model.parent());
+    assert!(catalog::JUGGERNAUT_Q8_0.converted_from().is_none());
+}

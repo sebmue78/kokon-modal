@@ -91,10 +91,36 @@ impl Download {
         std::iter::once(self.url).chain(self.fallback_urls.iter().copied())
     }
 
+    /// Fork: the downloaded file is converted into `dest` ([`crate::int8_gguf`]): the name it is
+    /// downloaded under (the URL's), next to `dest`. `size` and `sha256` are the download's.
+    pub fn converted_from(&self) -> Option<&'static str> {
+        CONVERTED.contains(&self.id).then(|| self.url.rsplit('/').next().unwrap_or(self.url))
+    }
+
+    /// Where the download itself is saved: `dest`, or the file a converted download is made from.
+    pub fn download_path(&self, sdcpp_dir: &Path) -> PathBuf {
+        let dest = self.path(sdcpp_dir);
+        match self.converted_from() {
+            Some(name) => dest.with_file_name(name),
+            None => dest,
+        }
+    }
+
+    /// Fork: the temporary file a conversion writes before it is renamed to `dest`.
+    pub fn convert_tmp_path(&self, sdcpp_dir: &Path) -> PathBuf {
+        let mut s = self.path(sdcpp_dir).into_os_string();
+        s.push(".converting");
+        PathBuf::from(s)
+    }
+
     /// Installed: a zip's files exist (an engine's folder also carries its release marker), or
     /// the file exists with the expected size. The hash is checked after every download; a
-    /// size match is enough for files already on disk.
+    /// size match is enough for files already on disk. A converted file only appears under its
+    /// name when its conversion is complete, so its presence is enough.
     pub fn is_present(&self, sdcpp_dir: &Path) -> bool {
+        if self.converted_from().is_some() {
+            return std::fs::metadata(self.path(sdcpp_dir)).map(|m| m.is_file() && m.len() > 0).unwrap_or(false);
+        }
         if self.is_zip() {
             let files = self.provides.iter().all(|f| join_rel(sdcpp_dir, f).is_file());
             return files && self.engine_tag.is_none_or(|t| self.installed_tag(sdcpp_dir).as_deref() == Some(t));
@@ -897,6 +923,37 @@ pub fn juggernaut_files(p: &Preset) -> Download {
 pub const JUGGERNAUT_DOWNLOADS: &[Download] = &[JUGGERNAUT_Q4_0, JUGGERNAUT_Q8_0];
 
 // ---------------------------------------------------------------------------------------
+// Fork: Moss-Frame 1.0 (JCMODEL), pinned from the Hugging Face API on 2026-12-05: a 4-step fine-tune of
+// MOSS-Image SFT, shipped only as a ComfyUI INT8 file. Its author allows free use (Reddit, 2026-12-05).
+// The INT8 file is downloaded, turned into a Q8_0 GGUF on the user's machine (int8_gguf.rs) and then
+// deleted; text encoder, tokenizer and VAE are MOSS-Image's.
+// ---------------------------------------------------------------------------------------
+
+pub const MOSS_FRAME_PAGE: &str = "https://huggingface.co/JCMODEL/Moss-Frame";
+
+/// Moss-Frame 1.0. `size` and `sha256` are the INT8 download's; `dest` is the GGUF made from it
+/// ([`Download::converted_from`]).
+pub const MOSS_FRAME: Download = Download {
+    id: "moss_frame_v1",
+    label: "Moss-Frame 1.0 (converted to Q8_0 after the download)",
+    kind: FileKind::Model,
+    url: "https://huggingface.co/JCMODEL/Moss-Frame/resolve/405304c71b10c31780dd1a35840d37f939a8982a/moss-frame-v1.0-int8-4step.safetensors",
+    fallback_urls: &[],
+    page: MOSS_FRAME_PAGE,
+    size: 5_413_693_208,
+    sha256: "2edc6024f8f5ef37b872516b75785090a6fdbd59298a1f9bceb848d9566646bd",
+    dest: "models/moss-frame/moss-frame-v1.0-Q8_0.gguf",
+    provides: &[],
+    engine_tag: None,
+};
+
+/// The Moss-Frame files the catalog knows (found by file name in [`profile_model_downloads`]).
+pub const MOSS_FRAME_DOWNLOADS: &[Download] = &[MOSS_FRAME];
+
+/// Downloads that are converted into their `dest` after the download (the INT8 file is deleted then).
+const CONVERTED: &[&str] = &[MOSS_FRAME.id];
+
+// ---------------------------------------------------------------------------------------
 // Fork: SenseNova U1.6 8B MoT (SenseNova), pinned from the Hugging Face API on 2026-11-29. Apache-2.0.
 // SenseNova's own GGUFs (the understanding and generation weights in one file, diffusers names); the
 // engine finds the model by `language_model.model.layers.0.self_attn.q_proj_mot_gen.weight` and
@@ -1595,7 +1652,7 @@ pub fn downloads_for(p: &Preset, backend: GpuBackend, sdcpp_dir: &Path) -> Vec<D
 pub fn profile_model_downloads(profile: &crate::config::ModelProfile) -> Vec<Download> {
     let qwen = [TURBO_Q4_K_M, TURBO_Q4_K, TURBO_F16, VAE, VAE_ORIGINAL, TEXT_ENCODER_Q4_K_M, TEXT_ENCODER_Q8_0, VISION_PROJECTOR];
     let official: Vec<Download> =
-        qwen.into_iter().chain(KREA2_DOWNLOADS.iter().copied()).chain(MOSS_DOWNLOADS.iter().copied()).chain(FLUX3_DOWNLOADS.iter().copied()).chain(FIBO2_DOWNLOADS.iter().copied()).chain(OMNI_DOWNLOADS.iter().copied()).chain(JUGGERNAUT_DOWNLOADS.iter().copied()).chain(SENSENOVA_DOWNLOADS.iter().copied()).chain(MINIMAX_H3_DOWNLOADS.iter().copied()).collect();
+        qwen.into_iter().chain(KREA2_DOWNLOADS.iter().copied()).chain(MOSS_DOWNLOADS.iter().copied()).chain(FLUX3_DOWNLOADS.iter().copied()).chain(FIBO2_DOWNLOADS.iter().copied()).chain(OMNI_DOWNLOADS.iter().copied()).chain(JUGGERNAUT_DOWNLOADS.iter().copied()).chain(MOSS_FRAME_DOWNLOADS.iter().copied()).chain(SENSENOVA_DOWNLOADS.iter().copied()).chain(MINIMAX_H3_DOWNLOADS.iter().copied()).collect();
     profile
         .files()
         .into_iter()

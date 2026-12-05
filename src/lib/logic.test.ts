@@ -476,6 +476,7 @@ describe("setup wizard", () => {
     expect(installItemShort(item({ state: "cancelled", received: 4_000_000_000 }))).toBe("Paused · 200 MB left");
     expect(installItemShort(item({ state: "present" }))).toBe("Installed");
     expect(installStep([item({ state: "done" }), item({ label: "VAE", state: "verifying" })])).toBe("Checking VAE");
+    expect(installStep([item({ label: "Moss-Frame", state: "converting" })])).toBe("Converting Moss-Frame");
     expect(installStep([item({ state: "pending" })])).toBeNull();
     expect(installTimeLeft(12e9, 100e6)).toBe("about 2 min left");
     expect(installTimeLeft(1e9, 100e6)).toBe("less than a minute left");

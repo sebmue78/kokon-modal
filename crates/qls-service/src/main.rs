@@ -298,6 +298,8 @@ async fn run(args: Vec<String>) {
     let _ = tokio::task::spawn_blocking(move || {
         e.place_bundled_upscaler();
         e.place_bundled_watermark();
+        // Fork: the INT8 download or temporary file a conversion left behind (Moss-Frame).
+        qls_core::installer::remove_conversion_leftovers(&e.config().sdcpp_dir, qls_core::catalog::MOSS_FRAME_DOWNLOADS);
     })
     .await;
     // The original VAE or Q4_K model left behind when a busy server held it open during the update.

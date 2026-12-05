@@ -57,6 +57,7 @@ are downloaded the first time you choose them (the app asks first, then shows th
 | **Krea 2 Turbo** (Krea, 12.9B) | New images from text, up to 2K; brushed changes and Expand as plain inpainting | 8 | yes | Krea 2 Community License |
 | **MOSS-Image SFT** (OpenMOSS, 5B) | New images from text, with CFG and negative prompts; brushed changes and Expand | 20 | yes, written by another installed model (see below) | Apache-2.0 |
 | **Juggernaut Moss Turbo** (KandooAI, MOSS-Image fine-tune) | Photographic new images and film stills from text, about 2 MP; brushed changes and Expand | 6 | yes, with instructions from KandooAI's prompting guide, written by another installed model | Apache-2.0 |
+| **Moss-Frame 1.0** (JCMODEL, MOSS-Image fine-tune) | Fast new images from text in photo, anime and painting styles, up to 1.5K; brushed changes and Expand. Published as a ComfyUI INT8 file: Kokon converts it once after the download | 4 | yes, with instructions from its model card, written by another installed model | free to use, as its author confirmed |
 | **SenseNova U1.6** (SenseNova, 8B MoT) | Stylish portraits, posters and illustrations from text at about 4 MP, drawn directly in pixels; text to image only. Slow: about 2 to 3.5 minutes per image on an RTX 3090 | 50 at CFG 4 | yes, with instructions from SenseNova's prompt guide, written by another installed model | Apache-2.0 |
 | **MiniMax H3 Image** (MiniMax) · *experimental, untested* | Large, detailed new images from text at 4 to 9 MP; text to image only for now. Not on the Vulkan engine yet (CUDA and Mac) | 6 without CFG | yes, as the detailed English description MiniMax asks for, written by another installed model | [MiniMax H3 Image Community License](https://huggingface.co/MiniMaxAI/MiniMax-H3-Image/blob/main/LICENSE): **not for use in the EU, the UK, South Korea or the USA** |
 
@@ -68,7 +69,8 @@ are downloaded the first time you choose them (the app asks first, then shows th
 Download sizes on a 24 GB card (smaller files are picked for smaller cards): Qwen-Image about
 12 GB, FLUX.3 about 12 GB, Fibo 2.0 Dev or Edit Turbo about 16 GB each, Krea 2 about 18 GB,
 MOSS-Image about 12 GB, Juggernaut Moss Turbo 5.7 GB after MOSS-Image (it uses MOSS-Image's text
-encoder, tokenizer and decoder; 3.3 GB on cards under 14 GB), Qwen-Image 2.1 Uncensored Omni about 8.4 GB after Qwen-Image 2.1 (it uses
+encoder, tokenizer and decoder; 3.3 GB on cards under 14 GB), Moss-Frame 5.4 GB after MOSS-Image (the same
+shared files; converted after the download into a 5.6 GB file, about 7.6 GB of graphics memory, and the download deleted), Qwen-Image 2.1 Uncensored Omni about 8.4 GB after Qwen-Image 2.1 (it uses
 Qwen's text encoder and decoder; 5.1 GB on cards under 14 GB), SenseNova U1.6 20.7 GB (one file holds the whole
 model, no text encoder or decoder of its own: 8-bit from 24 GB, 6-bit with 16.6 GB on 16 GB cards, 4-bit
 with 12.3 GB below; what doesn't fit on the card stays in system RAM), MiniMax H3 Image about 33 GB (13.6 GB
@@ -84,7 +86,7 @@ Turbo starts at about 1.6 MP: its author advises 1.5 to 2.4 MP and never 1 MP. S
 its ~4 MP training sizes (1536² to 2048²); the engine runs only its text-to-image path, so edits,
 brushed changes and Expand are not offered for it.
 
-MOSS-Image and Juggernaut Moss encode prompts with Qwen3.5 9B, which the engine cannot use to write
+MOSS-Image, Juggernaut Moss and Moss-Frame encode prompts with Qwen3.5 9B, which the engine cannot use to write
 text, the engine does not run SenseNova's own text side, and MiniMax H3 Image's text encoder is MiniMax's own variant of Qwen3-VL 32B. Prompt+ for them is written by another installed model with a Qwen3-VL text encoder
 (Qwen-Image 2.1 first): the engine loads only that text encoder, writes the prompt with the instructions
 of the model in use, then loads the model in use. That adds a model load before the image.
@@ -108,6 +110,7 @@ written from their makers' prompting guides:
 | Krea 2 Turbo | new images | Krea's [prompting guide and expansion prompt](https://github.com/krea-ai/krea-2/blob/main/docs/prompting.md) |
 | Fibo 2.0 Dev and Edit Turbo | new images, as Bria's structured JSON caption | Bria's [prompt-to-JSON instructions](https://huggingface.co/briaai/FIBO-gemini-prompt-to-JSON) |
 | MOSS-Image SFT | new images | OpenMOSS's [user guide](https://github.com/OpenMOSS/MOSS-Image/blob/master/USERGUIDE.md) and prompt-enhancer skill |
+| Moss-Frame 1.0 | new images | JCMODEL's [model card](https://huggingface.co/JCMODEL/Moss-Frame) (the opening sentence sets the style) |
 | MiniMax H3 Image | new images, as one detailed description of the whole picture | MiniMax's [model card](https://huggingface.co/MiniMaxAI/MiniMax-H3-Image) and its example prompt |
 | SenseNova U1.6 | new images | SenseNova's [Image PE instructions](https://github.com/OpenSenseNova/SenseNova-U1/blob/main/src/sensenova_u1_5/image_pe.py), [U1.6 model card](https://huggingface.co/sensenova/SenseNova-U1.6-8B-MoT) and [U1.6 showcase prompts](https://github.com/OpenSenseNova/SenseNova-U1/blob/main/docs/u1.6_showcases.md), as a shorter English paragraph |
 

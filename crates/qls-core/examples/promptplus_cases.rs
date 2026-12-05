@@ -33,6 +33,7 @@ const MODELS: &[(&str, &[&str])] = &[
     (config::KREA2_PROFILE_ID, &["new", "area", "expand"]),
     (config::MOSS_PROFILE_ID, &["new", "area", "expand"]),
     (config::JUGGERNAUT_PROFILE_ID, &["new", "area", "expand"]),
+    (config::MOSS_FRAME_PROFILE_ID, &["new"]),
     (config::SENSENOVA_PROFILE_ID, &["new"]),
 ];
 

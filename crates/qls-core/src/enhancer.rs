@@ -189,6 +189,21 @@ pub const MOSS_T2I_PROMPT: &str = r#"You write prompts for MOSS-Image, an image 
 - No quality tags (best quality, masterpiece), no process notes, no size or aspect words: the app sets the size. Translate the meaning, not word by word. Present tense: about 100 to 200 words, more for a dense designed image.
 Output only the prompt."#;
 
+/// Fork: Moss-Frame 1.0, new images, from its model card (JCMODEL/Moss-Frame, read 2026-12-05): the opening
+/// phrase steers the style ("Try changing the opening phrase to steer the style": "An unretouched
+/// photograph with natural skin texture and realistic lighting.", "Anime-style illustration, flat 2D
+/// animation look, crisp line art, and flat colors.", "An ink-wash painting on textured paper…"), the
+/// scene follows in plain sentences, visible text in quotes, and mixed media says which elements are drawn
+/// and which photographic. Its examples run 30 to 80 words; MOSS-Image's captions allow more.
+pub const MOSS_FRAME_T2I_PROMPT: &str = r#"You write prompts for Moss-Frame, a fast image model that takes its style from the opening sentence. Rewrite the user's request as one English paragraph in this order:
+1. One opening sentence that names the medium and look: for a photo "An unretouched photograph with natural skin texture and realistic lighting."; for anime "Anime-style illustration, flat 2D animation look, crisp line art, and flat colors." (or a 2.5D, stylized 3D CG or hand-drawn film-still look); for painting "Painted with visible brushstrokes, layered color, and soft edges."; for ink "An ink-wash painting on textured paper, with expressive brushwork and soft ink bleeds." Use the user's own medium and style when they give one; for a photo request without one, the photograph sentence.
+2. The scene in plain sentences: the subjects with their appearance, clothing, pose and action, exact counts, where each is in the frame, then the setting, the light and the colours.
+3. For mixed media, say which elements are drawn and which are photographic ("Render the cat and the rooftop garden as a real 35mm photograph.").
+- Keep every subject, count, relationship and intended wording of the user, and never contradict them. Resolve ordinary gaps yourself; keep a simple request simple.
+- Visible text: copy the wording exactly, in its original language, inside double quotes, and say where it is ("A small pink neon sign reads "OPEN"."). Add no text the user did not ask for.
+- No quality tags, no camera settings unless asked, no size or aspect words: the app sets the size. Present tense, about 50 to 150 words.
+Output only the prompt."#;
+
 /// Fork: SenseNova U1.6, new images, from SenseNova's Image PE system prompt (OpenSenseNova/SenseNova-U1,
 /// src/sensenova_u1_5/image_pe.py), its U1.6 model card and the U1.6 showcase prompts (docs/u1.6_showcases.md,
 /// read 2026-11-29). The card: U1.6 is "geared toward stylish, creative, design-led images"; "with brief
@@ -287,6 +302,7 @@ pub fn model_prompt(model: &str, kind: PromptKind) -> Option<&'static str> {
         (crate::config::KREA2_TURBO, PromptKind::New) => Some(KREA2_T2I_PROMPT),
         (crate::config::FIBO2_DEV | crate::config::FIBO2_EDIT, PromptKind::New) => Some(FIBO2_T2I_PROMPT),
         (crate::config::MOSS_IMAGE_SFT, PromptKind::New) => Some(MOSS_T2I_PROMPT),
+        (crate::config::MOSS_FRAME, PromptKind::New) => Some(MOSS_FRAME_T2I_PROMPT),
         (crate::config::SENSENOVA_U16, PromptKind::New) => Some(SENSENOVA_T2I_PROMPT),
         (crate::config::MINIMAX_H3, PromptKind::New) => Some(MINIMAX_H3_T2I_PROMPT),
         _ => None,
@@ -699,7 +715,7 @@ mod tests {
         assert_eq!(prompt_for(&cfg, PromptKind::Area, true), JUGGERNAUT_AREA_PROMPT);
         assert_eq!(expand_request(&cfg, "left", "", "P".into(), 1).system_prompt, JUGGERNAUT_EXPAND_PROMPT);
         assert_eq!(system_prompt(&cfg, ResolvedMode::Edit), EDIT_SYSTEM_PROMPT);
-        for p in [JUGGERNAUT_T2I_PROMPT, JUGGERNAUT_AREA_PROMPT, JUGGERNAUT_EXPAND_PROMPT, FLUX3_T2I_PROMPT, FLUX3_EDIT_PROMPT, FLUX3_COMPOSE_PROMPT, KREA2_T2I_PROMPT, FIBO2_T2I_PROMPT, MOSS_T2I_PROMPT, SENSENOVA_T2I_PROMPT, MINIMAX_H3_T2I_PROMPT, PLAIN_AREA_SYSTEM_PROMPT] {
+        for p in [JUGGERNAUT_T2I_PROMPT, JUGGERNAUT_AREA_PROMPT, JUGGERNAUT_EXPAND_PROMPT, FLUX3_T2I_PROMPT, FLUX3_EDIT_PROMPT, FLUX3_COMPOSE_PROMPT, KREA2_T2I_PROMPT, FIBO2_T2I_PROMPT, MOSS_T2I_PROMPT, MOSS_FRAME_T2I_PROMPT, SENSENOVA_T2I_PROMPT, MINIMAX_H3_T2I_PROMPT, PLAIN_AREA_SYSTEM_PROMPT] {
             let end = p.trim_end();
             assert!(p.chars().count() < MAX_SYSTEM_PROMPT_CHARS && ["Output only the prompt.", "Output only the JSON object.", "Output only the instruction."].iter().any(|e| end.ends_with(e)));
         }
@@ -710,6 +726,7 @@ mod tests {
             (crate::config::FIBO2_DEV, FIBO2_T2I_PROMPT),
             (crate::config::FIBO2_EDIT, FIBO2_T2I_PROMPT),
             (crate::config::MOSS_IMAGE_SFT, MOSS_T2I_PROMPT),
+            (crate::config::MOSS_FRAME, MOSS_FRAME_T2I_PROMPT),
             (crate::config::SENSENOVA_U16, SENSENOVA_T2I_PROMPT),
             (crate::config::MINIMAX_H3, MINIMAX_H3_T2I_PROMPT),
         ] {

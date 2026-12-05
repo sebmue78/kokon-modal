@@ -33,6 +33,7 @@ Kokon.exe (Tauri 2 + React)      kokon-mcp.exe (MCP, stdio)      scripts
 | `projects.rs` | The project list every device shares (`projects.json`): merged saves, tombstones, finished jobs |
 | `paths.rs` | Path validation (no UNC/device/ADS/traversal, never overwrite) |
 | `catalog.rs`, `installer.rs` | Pinned downloads (URLs, sizes, SHA-256), hardware presets, parallel resumable downloader |
+| `int8_gguf.rs` | A ComfyUI INT8 checkpoint (Moss-Frame) into a Q8_0 GGUF after its download, with the engine's own INT8 math; the installer then deletes the download |
 | `config.rs` | Settings and model profiles: the official files (derived from folder + preset) and the user's own files, each recording its model and source |
 | `modelfile.rs` | What a `.gguf` / `.safetensors` file is, read from its header only (role, Qwen-Image 2.1 or not, quantization, vision weights); folder scan for the user's own files |
 | `crates/qls-service` | Headless service and stable HTTP API; single instance; lifecycle. `remote.rs`: the embedded browser UI, password sign-in and the network listener (rules in `qls_core::remote`) |

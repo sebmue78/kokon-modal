@@ -595,6 +595,13 @@ export function Settings() {
               <RepoCard />
               <SupportCard />
               <AiMarkingCard />
+              <div className="field-row">
+                <span>Invisible AI watermark</span>
+                <Switch on={cfg.aiWatermark !== false} onChange={(v) => set({ aiWatermark: v })} />
+              </div>
+              <span className="muted" style={{ marginTop: -10 }}>
+                On by default. In the EU, the AI Act (Art. 50) requires images made with AI to be marked in a machine-readable way, and this watermark is part of how Kokon Modal does it, so keep it on there. Turned off, new images still say in their file information that they were made with AI, but that is lost when the file is re-saved or captured as a screenshot.
+              </span>
               <PathField label="Save images to" value={cfg.outputDir} folder open onChange={(v) => set({ outputDir: v })} />
               <div className="field-row">
                 <span>A folder for each project</span>

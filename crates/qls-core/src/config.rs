@@ -72,6 +72,12 @@ pub const MOSS_PROFILE_ID: &str = "moss-image-sft";
 /// (its LoRAs and Prompt+ instructions are not MOSS-Image SFT's).
 pub const JUGGERNAUT_MOSS_TURBO: &str = "juggernaut-moss-turbo";
 pub const JUGGERNAUT_PROFILE_ID: &str = "juggernaut-moss-turbo";
+/// Fork: Moss-Frame 1.0 (JCMODEL/Moss-Frame; its author allows free use): a fine-tune of MOSS-Image SFT
+/// for photography, anime and painting styles, distilled to 4 steps without CFG (Euler, simple schedule).
+/// Published only as a ComfyUI INT8 file, which Kokon turns into a GGUF after the download
+/// (`catalog::MOSS_FRAME`, int8_gguf.rs). MOSS-Image's text encoder, tokenizer and VAE; text to image only.
+pub const MOSS_FRAME: &str = "moss-frame";
+pub const MOSS_FRAME_PROFILE_ID: &str = "moss-frame";
 /// FLUX.3 Image Klein (black-forest-labs/flux-3-image-klein, FLUX Kommunity License: non-commercial,
 /// with a commercial-output exception for qualifying users): a 5.6B distilled DiT for text to image,
 /// edits and multi-reference compositions (up to 10 references, passed to the DiT as latents), with
@@ -118,7 +124,7 @@ pub const MINIMAX_H3_PROFILE_ID: &str = "minimax-h3-image";
 /// sd.cpp's `minimax-h3-image` sigma preset (examples/common/common.cpp): MiniMax's 6-step schedule.
 pub const MINIMAX_H3_IMAGE_SIGMAS: [f32; 7] = [1.0, 0.967_523_7, 0.887_548_5, 0.75, 0.532_773_9, 0.232_008_87, 0.0];
 /// Models from the catalog besides Qwen-Image 2.1, in the order Settings lists them.
-pub const EXTRA_CATALOG_PROFILES: &[&str] = &[QWEN_F16_PROFILE_ID, OMNI_PROFILE_ID, FLUX3_PROFILE_ID, FIBO2_DEV_PROFILE_ID, FIBO2_EDIT_PROFILE_ID, KREA2_PROFILE_ID, MOSS_PROFILE_ID, JUGGERNAUT_PROFILE_ID, SENSENOVA_PROFILE_ID, MINIMAX_H3_PROFILE_ID];
+pub const EXTRA_CATALOG_PROFILES: &[&str] = &[QWEN_F16_PROFILE_ID, OMNI_PROFILE_ID, FLUX3_PROFILE_ID, FIBO2_DEV_PROFILE_ID, FIBO2_EDIT_PROFILE_ID, KREA2_PROFILE_ID, MOSS_PROFILE_ID, JUGGERNAUT_PROFILE_ID, MOSS_FRAME_PROFILE_ID, SENSENOVA_PROFILE_ID, MINIMAX_H3_PROFILE_ID];
 
 /// Where the text encoder's weights live. Compute always runs on the selected GPU except
 /// for `Cpu`, which also computes on the CPU (slow for image editing, measured ~35×).
@@ -375,6 +381,15 @@ impl RecommendedSettings {
             simple_flow_shift: 5.0,
             ..Self::moss_image()
         }
+    }
+
+    /// Fork: Moss-Frame 1.0 (its model card and ComfyUI workflow): 4 steps, CFG 1, Euler, the simple
+    /// schedule, trained at ~1 MP. RTX 3090, its GGUF (2026-12-05): 4 s at 1024², 10 s at 1536², 20 s at
+    /// 2048²; the server's schedule and the simple one at shift 3 and 5 gave near-identical images, so
+    /// the server's (as MOSS-Image's). The quality tier stays at 1536²: the FLUX.2 VAE's tiled decode
+    /// crashed once at 2048² (CUDA illegal memory access), also with MOSS-Image's other models' VAE.
+    pub fn moss_frame() -> Self {
+        Self { steps: 4, cfg_scale: 1.0, ..Self::moss_image() }
     }
 
     /// Fork: SenseNova U1.6 as its official pipeline runs it (sd.cpp's docs/sensenova_u1.md: 50 Euler
@@ -679,6 +694,28 @@ impl ModelProfile {
         }
     }
 
+    /// Fork: Moss-Frame 1.0: the GGUF Kokon makes from its INT8 download (one file for every preset:
+    /// about 7.6 GB of VRAM at 1024² to 2048² with the text encoder in system RAM), with MOSS-Image's
+    /// text encoder, tokenizer and VAE.
+    pub fn moss_frame(sdcpp_dir: &Path, preset: &crate::catalog::Preset) -> Self {
+        let (_, text_encoder) = crate::catalog::moss_files(preset);
+        Self {
+            id: MOSS_FRAME_PROFILE_ID.into(),
+            display_name: "Moss-Frame 1.0 Q8_0 (text to image)".into(),
+            model: MOSS_FRAME.into(),
+            source: ProfileSource::Official,
+            scan_dir: None,
+            diffusion_model: crate::catalog::MOSS_FRAME.path(sdcpp_dir),
+            vae: crate::catalog::MOSS_VAE.path(sdcpp_dir),
+            text_encoder: text_encoder.path(sdcpp_dir),
+            vision_projector: None,
+            tokenizer: Some(crate::catalog::MOSS_TOKENIZER.path(sdcpp_dir)),
+            backend_args: vec![],
+            recommended_settings: RecommendedSettings::moss_frame(),
+            capabilities: ProfileCapabilities::moss_image(),
+        }
+    }
+
     /// Fork: SenseNova U1.6 for a hardware preset (`catalog::sensenova_files`): SenseNova's own GGUF,
     /// which holds the whole model (no text encoder, VAE or vision projector of its own).
     pub fn sensenova_u16(sdcpp_dir: &Path, preset: &crate::catalog::Preset) -> Self {
@@ -838,6 +875,7 @@ impl ModelProfile {
             KREA2_PROFILE_ID => Some(Self::krea2(sdcpp_dir, preset)),
             MOSS_PROFILE_ID => Some(Self::moss(sdcpp_dir, preset)),
             JUGGERNAUT_PROFILE_ID => Some(Self::juggernaut_moss_turbo(sdcpp_dir, preset)),
+            MOSS_FRAME_PROFILE_ID => Some(Self::moss_frame(sdcpp_dir, preset)),
             SENSENOVA_PROFILE_ID => Some(Self::sensenova_u16(sdcpp_dir, preset)),
             MINIMAX_H3_PROFILE_ID => Some(Self::minimax_h3(sdcpp_dir, preset)),
             _ => None,
@@ -845,11 +883,11 @@ impl ModelProfile {
     }
 
     /// Fork: the engine can write Prompt+ prompts with this model's text encoder (Qwen3-VL: every model
-    /// but MOSS-Image and Juggernaut Moss, whose Qwen3.5 it cannot run as a writer, SenseNova, whose
+    /// but MOSS-Image, Juggernaut Moss and Moss-Frame, whose Qwen3.5 it cannot run as a writer, SenseNova, whose
     /// text side the engine does not run, and MiniMax H3, whose 32B encoder is MiniMax's own variant).
     /// Prompt+ for the others borrows another installed model's ([`AppConfig::prompt_writer`]).
     pub fn writes_prompts(&self) -> bool {
-        !matches!(self.model.as_str(), MOSS_IMAGE_SFT | JUGGERNAUT_MOSS_TURBO | SENSENOVA_U16 | MINIMAX_H3)
+        !matches!(self.model.as_str(), MOSS_IMAGE_SFT | JUGGERNAUT_MOSS_TURBO | MOSS_FRAME | SENSENOVA_U16 | MINIMAX_H3)
     }
 
     /// Fork: every file this profile needs is there.
@@ -992,6 +1030,10 @@ pub struct AppConfig {
     /// Fork: who writes Prompt+ texts. Gemma 4 runs only once its files are installed
     /// ([`Self::gemma_writer_ready`]); until then the built-in writer does.
     pub prompt_plus_writer: PromptPlusWriter,
+    /// Fork: the invisible AI watermark (TrustMark, watermark.rs) in every AI-made result, on by default
+    /// (Settings → General). It is part of the machine-readable marking the EU AI Act asks for (Art.
+    /// 50(2)); a tester outside the EU asked to turn it off. Off, results keep their XMP marking.
+    pub ai_watermark: bool,
     /// Upscaler tile size in pixels; 0 = automatic (`planner::upscale_tile`).
     pub upscale_tile_size: u32,
     /// Share of the upscaler's result kept over a plain Lanczos enlargement (0..1; 1 = only
@@ -1071,6 +1113,7 @@ impl Default for AppConfig {
             eager_load: true,
             upscaler_model: DEFAULT_UPSCALER.into(),
             prompt_plus_writer: PromptPlusWriter::Builtin,
+            ai_watermark: true,
             upscale_tile_size: 0,
             upscale_blend: 1.0,
             upscale_prescale: false,
@@ -1168,6 +1211,7 @@ pub fn model_name(model: &str) -> String {
         KREA2_TURBO => "Krea 2 Turbo".into(),
         MOSS_IMAGE_SFT => "MOSS-Image".into(),
         JUGGERNAUT_MOSS_TURBO => "Juggernaut Moss Turbo".into(),
+        MOSS_FRAME => "Moss-Frame".into(),
         SENSENOVA_U16 => "SenseNova U1.6".into(),
         MINIMAX_H3 => "MiniMax H3 Image".into(),
         QWEN_IMAGE_21 | "" => "Qwen-Image 2.1".into(),

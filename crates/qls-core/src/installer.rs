@@ -37,6 +37,8 @@ pub enum ItemState {
     Downloading,
     Verifying,
     Extracting,
+    /// Fork: a downloaded file is being turned into the one the app uses ([`Download::converted_from`]).
+    Converting,
     Done,
     Failed,
     Cancelled,
@@ -270,6 +272,7 @@ impl Installer {
                 return false;
             }
         };
+        remove_conversion_leftovers(dir, downloads);
         let mut all_ok = true;
         for d in downloads {
             if self.cancel.load(Ordering::SeqCst) {
@@ -312,9 +315,14 @@ impl Installer {
     }
 
     async fn install_one(&self, client: &reqwest::Client, d: &Download, dir: &Path) -> Result<(), Failure> {
-        let target = d.path(dir);
+        let target = d.download_path(dir);
         if let Some(parent) = target.parent() {
             std::fs::create_dir_all(parent).map_err(|e| Failure::Permanent(format!("Cannot create {}: {e}", parent.display())))?;
+        }
+        // Fork: a file to convert that was downloaded before (the conversion failed or was cut
+        // short) is converted again without downloading it again; its hash was checked then.
+        if d.converted_from().is_some() && std::fs::metadata(&target).is_ok_and(|m| m.len() == d.size) {
+            return self.convert_download(d, dir).await;
         }
         let part = part_path(&target);
         // A link that still fails after its retries moves on to the next one (mirror, then
@@ -355,8 +363,33 @@ impl Installer {
             d.write_tag(dir).map_err(|e| Failure::Permanent(format!("Cannot mark the engine as installed: {e}")))?;
         } else {
             std::fs::rename(&part, &target).map_err(|e| Failure::Permanent(format!("Cannot save {}: {e}", target.display())))?;
+            if d.converted_from().is_some() {
+                return self.convert_download(d, dir).await;
+            }
         }
         Ok(())
+    }
+
+    /// Fork: turns the downloaded file of `d` into its `dest` ([`crate::int8_gguf`]), through a
+    /// temporary file, then deletes the download. A failed conversion leaves no partial file.
+    async fn convert_download(&self, d: &Download, dir: &Path) -> Result<(), Failure> {
+        self.set(d.id, |i| i.state = ItemState::Converting);
+        let (src, tmp, dest) = (d.download_path(dir), d.convert_tmp_path(dir), d.path(dir));
+        let (s, t) = (src.clone(), tmp.clone());
+        let started = Instant::now();
+        let done = tokio::task::spawn_blocking(move || crate::int8_gguf::convert(&s, &t)).await.map_err(|e| Failure::Transient(e.to_string()))?;
+        match done {
+            Ok(stats) => {
+                tracing::info!("{}: converted in {:.0} s ({} weights to Q8_0, {} bytes)", d.id, started.elapsed().as_secs_f64(), stats.quantized, stats.bytes);
+                std::fs::rename(&tmp, &dest).map_err(|e| Failure::Permanent(format!("Cannot save {}: {e}", dest.display())))?;
+                remove_conversion_leftovers(dir, std::slice::from_ref(d));
+                Ok(())
+            }
+            Err(e) => {
+                let _ = std::fs::remove_file(&tmp);
+                Err(Failure::Permanent(format!("Could not convert {} ({e}). Is there enough free disk space?", src.display())))
+            }
+        }
     }
 
     /// Downloads `d` from `d.url` into `part` and checks its hash (retrying interruptions and
@@ -655,7 +688,11 @@ fn item_status(d: &Download, dir: &Path) -> ItemStatus {
         label: d.label,
         kind: d.kind,
         size: d.size,
-        received: if present { d.size } else { part_progress(&d.path(dir), d.size) },
+        received: if present || d.converted_from().is_some() && std::fs::metadata(d.download_path(dir)).is_ok_and(|m| m.len() == d.size) {
+            d.size
+        } else {
+            part_progress(&d.download_path(dir), d.size)
+        },
         state: if present { ItemState::Present } else { ItemState::Pending },
         error: None,
         hint: None,
@@ -673,9 +710,32 @@ pub fn preview(dir: &Path, downloads: &[Download]) -> Vec<ItemStatus> {
 /// Bytes still to download, and the disk space that needs (zips are also extracted).
 pub fn space_needed(dir: &Path, downloads: &[Download]) -> (u64, u64) {
     let missing: Vec<&Download> = downloads.iter().filter(|d| !d.is_present(dir)).collect();
-    let download: u64 = missing.iter().map(|d| d.size - part_progress(&d.path(dir), d.size)).sum();
-    let disk: u64 = missing.iter().map(|d| if d.is_zip() { d.size * 5 / 2 } else { d.size }).sum();
+    let download: u64 = missing.iter().map(|d| d.size - part_progress(&d.download_path(dir), d.size)).sum();
+    // A converted file needs the download and its conversion side by side for a moment.
+    let disk: u64 = missing.iter().map(|d| if d.is_zip() { d.size * 5 / 2 } else if d.converted_from().is_some() { d.size * 21 / 10 } else { d.size }).sum();
     (download, disk)
+}
+
+/// Fork: deletes what a conversion leaves behind ([`Download::converted_from`]): once the converted
+/// file is there, the download, its partial file and the temporary file; without it, only a stale
+/// temporary file (a conversion cut short). Called before an installation runs, after each
+/// conversion and when the app starts, never while a conversion runs.
+pub fn remove_conversion_leftovers(dir: &Path, downloads: &[Download]) {
+    for d in downloads.iter().filter(|d| d.converted_from().is_some()) {
+        let tmp = d.convert_tmp_path(dir);
+        if tmp.exists() {
+            tracing::info!("removing {}", tmp.display());
+            let _ = std::fs::remove_file(&tmp);
+        }
+        if d.is_present(dir) {
+            let src = d.download_path(dir);
+            if src.exists() {
+                tracing::info!("removing {}: converted into {}", src.display(), d.path(dir).display());
+                let _ = std::fs::remove_file(&src);
+            }
+            remove_part(&part_path(&src));
+        }
+    }
 }
 
 /// Folder of the model files shipped inside the app (Tauri resources): next to the
@@ -1097,6 +1157,62 @@ mod tests {
         assert!(!up.join("4x-UltraSharp.pth").exists() && up.join("4xNomos2_hq_mosr.pth").exists() && up.join("my-own.pth").exists());
         assert!(up.join("4x_NMKD-Superscale-SP_178000_G.pth").exists());
         assert_eq!(remove_legacy_upscalers(dir.path(), ss).unwrap(), 0);
+    }
+
+    /// Fork: a converted download (Moss-Frame): a file already downloaded is converted without a new
+    /// download, the converted file appears only when complete, and the download and stale files go.
+    #[tokio::test]
+    async fn converts_a_downloaded_int8_file_and_removes_what_is_left() {
+        let dir = tempfile::tempdir().unwrap();
+        let cfg = br#"{"format":"int8_tensorwise","convrot":true,"convrot_groupsize":64}"#;
+        let header = format!(
+            r#"{{"a.weight":{{"dtype":"I8","shape":[2,64],"data_offsets":[0,128]}},"a.weight_scale":{{"dtype":"F32","shape":[2,1],"data_offsets":[128,136]}},"a.comfy_quant":{{"dtype":"U8","shape":[{}],"data_offsets":[136,{}]}}}}"#,
+            cfg.len(),
+            136 + cfg.len()
+        );
+        let mut file = (header.len() as u64).to_le_bytes().to_vec();
+        file.extend_from_slice(header.as_bytes());
+        file.extend((0..128).map(|i| (i as i8 - 64) as u8));
+        file.extend([0.01f32, 0.02].iter().flat_map(|v| v.to_le_bytes()));
+        file.extend_from_slice(cfg);
+        let d = Download { size: file.len() as u64, url: "https://example.invalid/m-int8.safetensors", ..crate::catalog::MOSS_FRAME };
+        let src = d.download_path(dir.path());
+        assert_eq!(src.file_name().unwrap(), "m-int8.safetensors");
+        assert_eq!(src.parent(), d.path(dir.path()).parent());
+        std::fs::create_dir_all(src.parent().unwrap()).unwrap();
+        std::fs::write(&src, &file).unwrap();
+        std::fs::write(d.convert_tmp_path(dir.path()), b"stale").unwrap();
+        assert!(!d.is_present(dir.path()));
+        assert_eq!(preview(dir.path(), &[d])[0].received, d.size, "the download is complete");
+
+        let run = |d: Download| {
+            let inst = Installer::new();
+            let (tx, rx) = std::sync::mpsc::channel();
+            inst.start(dir.path().to_path_buf(), "test", vec![d], Box::new(move |ok| tx.send(ok).unwrap())).unwrap();
+            (inst, rx)
+        };
+        let (inst, rx) = run(d);
+        let ok = tokio::task::spawn_blocking(move || rx.recv_timeout(Duration::from_secs(60)).unwrap()).await.unwrap();
+        assert!(ok, "{:?}", inst.status());
+        assert!(d.is_present(dir.path()));
+        assert_eq!(&std::fs::read(d.path(dir.path())).unwrap()[..4], b"GGUF");
+        assert!(!src.exists() && !d.convert_tmp_path(dir.path()).exists(), "download and temporary file removed");
+
+        // A file that cannot be converted: no converted file, the download kept for another try.
+        std::fs::remove_file(d.path(dir.path())).unwrap();
+        let mut broken = file.clone();
+        broken[8..17].copy_from_slice(b"{\"bad\":1,");
+        std::fs::write(&src, &broken).unwrap();
+        let (inst, rx) = run(d);
+        let ok = tokio::task::spawn_blocking(move || rx.recv_timeout(Duration::from_secs(60)).unwrap()).await.unwrap();
+        assert!(!ok);
+        assert_eq!(inst.status().items[0].state, ItemState::Failed);
+        assert!(!d.is_present(dir.path()) && !d.convert_tmp_path(dir.path()).exists() && src.exists());
+
+        // After a conversion that finished while the download could not be deleted: removed later.
+        std::fs::write(d.path(dir.path()), b"GGUF").unwrap();
+        remove_conversion_leftovers(dir.path(), &[d]);
+        assert!(!src.exists() && d.is_present(dir.path()));
     }
 
     /// Real download of the smallest catalog file (QLS_TEST_DOWNLOAD=1; ~17 MB).

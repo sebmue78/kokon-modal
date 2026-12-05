@@ -846,6 +846,8 @@ export function installItemText(i: InstallItem, bytesPerSec: number): string {
       return "Checking the file…";
     case "extracting":
       return "Extracting…";
+    case "converting":
+      return "Converting for this app (a minute or two)…";
     case "cancelled":
       return i.received ? `Paused at ${formatBytes(i.received)}; continues where it stopped` : "Cancelled";
     case "failed":
@@ -865,6 +867,8 @@ export function installItemShort(i: InstallItem): string {
       return "Checking";
     case "extracting":
       return "Extracting";
+    case "converting":
+      return "Converting";
     case "failed":
       return "Failed";
     case "cancelled":
@@ -876,10 +880,11 @@ export function installItemShort(i: InstallItem): string {
 
 /** What the installer is doing right now, for the progress panel. */
 export function installStep(items: InstallItem[]): string | null {
-  const it = items.find((i) => i.state === "downloading" || i.state === "verifying" || i.state === "extracting");
+  const it = items.find((i) => i.state === "downloading" || i.state === "verifying" || i.state === "extracting" || i.state === "converting");
   if (!it) return null;
   if (it.state === "verifying") return `Checking ${it.label}`;
   if (it.state === "extracting") return `Unpacking ${it.label}`;
+  if (it.state === "converting") return `Converting ${it.label}`;
   return `Downloading ${it.label}`;
 }
 
