@@ -1594,6 +1594,11 @@ impl Engine {
                     } else {
                         self.update(id, |j| j.view.notes.push("Prompt+ can't see the painted area with this model; your prompt was used as written.".into()));
                     }
+                } else if !request.regions.is_empty() {
+                    // Fork: areas with a text are their own instructions (`layout::regions_inpaint_prompt`).
+                    // Prompt+ had neither a view of them nor words: it invented an edit ("Replace the laptop
+                    // ...", with Gemma 4 on a cat photo) and its text replaced the areas' instruction.
+                    self.update(id, |j| j.view.notes.push("Prompt+ leaves areas with a text as you wrote them: each area's text is its instruction.".into()));
                 } else {
                     // Marks: an edit of the marked region (its one reference).
                     let as_mode = if plan.marks { ResolvedMode::Edit } else { plan.mode };

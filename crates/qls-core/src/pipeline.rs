@@ -460,7 +460,9 @@ pub fn prepare(plan: &Plan, prompt: &str, seed: i64, images: &[LoadedImage], mas
                 let marks = opts.marks.as_ref().ok_or_else(|| AppError::invalid("The coloured marks are missing."))?;
                 let marks = imaging::resize(marks, src_size.width, src_size.height);
                 draw_over(&content, &imaging::resize(&imaging::crop(&marks, region), wc.content.width, wc.content.height))
-            } else if matches!(action, InpaintAction::Remove | InpaintAction::Replace) {
+            } else if matches!(action, InpaintAction::Remove | InpaintAction::Replace) && opts.regions.is_empty() {
+                // Fork: not with areas with a text: each text names what it changes ("remove the cat"),
+                // and blurred away there was nothing left to change (Qwen-Image 2.1 Omni kept the blur).
                 imaging::fill_masked(&content, &m_work)
             } else {
                 content.clone()
@@ -1297,6 +1299,16 @@ mod tests {
         assert!(pr.contains("marked in red, a red apple; inside the area marked in blue, a blue cup; in the area marked in white, make the table wooden"), "{pr}");
         // Without areas: the usual single color.
         assert!(!prepare(&p, &r.prompt, 1, std::slice::from_ref(&img), Some(&m), &BackendOptions::default()).unwrap().request.prompt.contains("blue"));
+        // Areas with a text keep what they show, also with Remove chosen ("remove the cat" in an area
+        // needs the cat): image 1 as with an edit. Without areas, Remove still blurs the area away.
+        let with = |action: InpaintAction, o: &BackendOptions| {
+            let mut r = r.clone();
+            r.inpaint_action = action;
+            let p = plan(&r, &inputs, &RecommendedSettings::default()).unwrap();
+            prepare(&p, &r.prompt, 1, std::slice::from_ref(&img), Some(&m), o).unwrap().request.init_image.unwrap()
+        };
+        assert_eq!(with(InpaintAction::Remove, &opts), with(InpaintAction::Edit, &opts));
+        assert_ne!(with(InpaintAction::Remove, &BackendOptions::default()), with(InpaintAction::Edit, &BackendOptions::default()));
     }
 
     #[test]
