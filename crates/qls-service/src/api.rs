@@ -80,6 +80,8 @@ pub fn router(state: Arc<AppState>, lan: bool) -> Router {
         .route("/models/dit", post(models_new_dit))
         .route("/upscalers", get(list_upscalers))
         .route("/upscalers/{name}/download", post(download_upscaler))
+        .route("/prompt-writer", get(prompt_writer_status).delete(remove_prompt_writer))
+        .route("/prompt-writer/download", post(download_prompt_writer))
         .route("/matte", get(matte_status).post(matte_image))
         .route("/matte/download", post(matte_download))
         .route("/matte/cancel", post(matte_cancel))
@@ -279,8 +281,9 @@ async fn status(State(s): St) -> Json<Value> {
             "samplers": srv.capabilities.as_ref().map(|c| c.samplers.clone()).unwrap_or_default(),
             "schedulers": srv.capabilities.as_ref().map(|c| c.schedulers.clone()).unwrap_or_default(),
             "upscale": srv.capabilities.as_ref().map(|c| c.upscale),
-            // Fork: a model whose text encoder cannot write borrows another installed one's (`AppConfig::prompt_writer`).
-            "text_generation": srv.capabilities.as_ref().map(|c| c.text_generation || cfg.prompt_writer().is_some()),
+            // Fork: a model whose text encoder cannot write borrows another installed one's (`AppConfig::prompt_writer`);
+            // Gemma 4 (opt-in) writes for every model, loaded or not.
+            "text_generation": if cfg.gemma_writer_ready() { Some(true) } else { srv.capabilities.as_ref().map(|c| c.text_generation || cfg.prompt_writer().is_some()) },
         },
         "upscaler": { "model": cfg.upscaler().map(|u| u.0).unwrap_or_else(|| cfg.upscaler_model.clone()), "available": cfg.upscaler_file().is_some() },
         "engine": { "release": catalog::engine_tag(), "update_needed": engine_update },
@@ -523,6 +526,59 @@ async fn download_upscaler(State(s): St, AxPath(name): AxPath<String>) -> ApiRes
     let dir = s.engine.config().sdcpp_dir;
     s.engine.installer.start(dir, &format!("upscaler:{name}"), vec![d], Box::new(|_| {}))?;
     Ok(Json(serde_json::to_value(s.engine.installer.status()).unwrap()))
+}
+
+/// Fork: the opt-in Prompt+ writer (Gemma 4 in llama.cpp): chosen or not, its files and what is missing.
+async fn prompt_writer_status(State(s): St) -> Json<Value> {
+    let cfg = s.engine.config();
+    let items: Vec<Value> = catalog::writer_downloads(cfg.gpu_backend)
+        .iter()
+        .map(|d| json!({ "id": d.id, "label": d.label, "size": d.size, "installed": d.is_present(&cfg.sdcpp_dir), "page": d.page }))
+        .collect();
+    let missing: u64 = catalog::writer_downloads(cfg.gpu_backend).iter().filter(|d| !d.is_present(&cfg.sdcpp_dir)).map(|d| d.size).sum();
+    Json(json!({
+        "selected": cfg.prompt_plus_writer,
+        "ready": cfg.gemma_writer_ready(),
+        "running": s.engine.writer.is_running(),
+        "missing_bytes": missing,
+        "items": items,
+    }))
+}
+
+/// Fork: downloads what the Prompt+ writer still needs (progress in `/setup/install`).
+async fn download_prompt_writer(State(s): St) -> ApiResult<Json<Value>> {
+    let cfg = s.engine.config();
+    let missing: Vec<_> = catalog::writer_downloads(cfg.gpu_backend).into_iter().filter(|d| !d.is_present(&cfg.sdcpp_dir)).collect();
+    if !missing.is_empty() {
+        s.engine.installer.start(cfg.sdcpp_dir.clone(), "prompt-writer", missing, Box::new(|_| {}))?;
+    }
+    Ok(Json(serde_json::to_value(s.engine.installer.status()).unwrap()))
+}
+
+/// Fork: deletes the Prompt+ writer's files (its folder in the app's own folder) and goes back to the
+/// built-in writer.
+async fn remove_prompt_writer(State(s): St) -> ApiResult<Json<Value>> {
+    if s.engine.installer.is_running() {
+        return Err(AppError::invalid("Wait for the download to finish.").into());
+    }
+    s.engine.writer.stop();
+    let mut cfg = s.engine.config();
+    let dir = cfg.sdcpp_dir.join(catalog::WRITER_DIR);
+    let freed = dir_size(&dir);
+    if dir.exists() {
+        std::fs::remove_dir_all(&dir).map_err(|e| AppError::io("delete the Prompt+ writer", &dir, e))?;
+    }
+    if cfg.prompt_plus_writer != qls_core::config::PromptPlusWriter::Builtin {
+        cfg.prompt_plus_writer = qls_core::config::PromptPlusWriter::Builtin;
+        s.engine.set_config(cfg)?;
+    }
+    Ok(Json(json!({ "freed_bytes": freed })))
+}
+
+fn dir_size(dir: &std::path::Path) -> u64 {
+    std::fs::read_dir(dir)
+        .map(|rd| rd.flatten().map(|e| match e.file_type() { Ok(t) if t.is_dir() => dir_size(&e.path()), _ => e.metadata().map(|m| m.len()).unwrap_or(0) }).sum())
+        .unwrap_or(0)
 }
 
 /// The fast-sticker model (layers lab): there or not, and its download size.

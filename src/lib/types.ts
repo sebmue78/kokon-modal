@@ -352,6 +352,8 @@ export interface AppConfig {
   eagerLoad: boolean;
   /** Upscaler model (file stem); the bundled MoSR runs when its file is missing. */
   upscalerModel: string;
+  /** Fork: who writes Prompt+ texts; "gemma4" (llama.cpp) runs once its files are installed. */
+  promptPlusWriter?: PromptPlusWriter;
   /** Upscaler tile size in px; 0 = automatic (ESRGAN 128; MoSR 768, or 256 under 14 GB). */
   upscaleTileSize: number;
   /** Share of the upscaler's result kept over a Lanczos enlargement (0..1). */
@@ -397,6 +399,17 @@ export interface InstallItem {
 }
 
 /** An upscaler offered in Settings (`GET /upscalers`). */
+export type PromptPlusWriter = "builtin" | "gemma4";
+
+/** Fork: `GET /prompt-writer`. */
+export interface PromptWriterStatus {
+  selected: PromptPlusWriter;
+  ready: boolean;
+  running: boolean;
+  missing_bytes: number;
+  items: { id: string; label: string; size: number; installed: boolean; page: string }[];
+}
+
 export interface UpscalerItem { name: string; label: string; installed: boolean; size: number | null; page: string | null }
 
 export interface InstallStatus {

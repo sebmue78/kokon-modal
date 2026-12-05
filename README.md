@@ -89,6 +89,14 @@ text, the engine does not run SenseNova's own text side, and MiniMax H3 Image's 
 (Qwen-Image 2.1 first): the engine loads only that text encoder, writes the prompt with the instructions
 of the model in use, then loads the model in use. That adds a model load before the image.
 
+**Gemma 4 as the Prompt+ writer (optional).** Settings → General → Prompt+ → "Write with Gemma 4" downloads
+Gemma 4 12B (Q4_K_M, Apache 2.0) and llama.cpp's official server (CUDA or Vulkan on Windows, Metal on a Mac,
+Vulkan on Linux), about 8 GB in all. Gemma then writes every Prompt+ text for every model, and sees your images
+with every model. In Kokon Modal's writer test (702 texts, every model and kind of Prompt+, RTX 3090) it broke
+none of the instructions' rules, against 10 for the built-in writers, and was the only one that read every
+painted area right. It needs about 11 GB of graphics memory while it writes (with less it also uses RAM and is
+slower) and adds 5 to 15 seconds to a Prompt+ image; it stops before the image is made.
+
 Prompt+ instructions can be set per model and per kind of text: new images, edits, new images from
 references, painted areas and Expand (Settings → General → Prompt+). Several models come with their own,
 written from their makers' prompting guides:

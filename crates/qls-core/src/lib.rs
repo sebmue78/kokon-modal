@@ -35,6 +35,7 @@ pub mod speed;
 pub mod store;
 pub mod watermark;
 pub mod wic;
+pub mod writer;
 
 #[cfg(test)]
 mod krea2_tests;

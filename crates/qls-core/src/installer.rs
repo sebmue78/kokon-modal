@@ -347,7 +347,7 @@ impl Installer {
         if d.is_zip() {
             self.set(d.id, |i| i.state = ItemState::Extracting);
             let (p, out) = (part.clone(), crate::catalog::zip_dir(d, dir));
-            tokio::task::spawn_blocking(move || extract_zip(&p, &out))
+            tokio::task::spawn_blocking(move || extract_archive(&p, &out))
                 .await
                 .map_err(|e| Failure::Transient(e.to_string()))?
                 .map_err(Failure::Permanent)?;
@@ -871,6 +871,39 @@ pub fn sha256_file(path: &Path) -> std::io::Result<String> {
     Ok(hex::encode(h.finalize()))
 }
 
+/// Extracts a download's archive into `out`: a .tar.gz (llama.cpp's macOS and Linux builds) or a zip.
+/// Downloads are saved as `<name>.part` first, so the name decides, not the file being read.
+pub fn extract_archive(archive: &Path, out: &Path) -> Result<(), String> {
+    let name = archive.to_string_lossy();
+    if name.ends_with(".tar.gz") || name.ends_with(".tar.gz.part") { extract_tar_gz(archive, out) } else { extract_zip(archive, out) }
+}
+
+/// Extracts a .tar.gz into `out`, with its symbolic links (the .dylib/.so version links); `unpack_in`
+/// refuses entries whose path leaves `out`.
+pub fn extract_tar_gz(archive: &Path, out: &Path) -> Result<(), String> {
+    let f = std::fs::File::open(archive).map_err(|e| e.to_string())?;
+    let mut ar = tar::Archive::new(flate2::read::GzDecoder::new(f));
+    ar.set_preserve_permissions(true);
+    ar.set_overwrite(true);
+    std::fs::create_dir_all(out).map_err(|e| e.to_string())?;
+    for entry in ar.entries().map_err(|e| format!("The archive is damaged: {e}"))? {
+        let mut entry = entry.map_err(|e| format!("The archive is damaged: {e}"))?;
+        let path = entry.path().map(|p| p.display().to_string()).unwrap_or_default();
+        // A link replaces the old one on an update.
+        if entry.header().entry_type().is_symlink()
+            && let Ok(p) = entry.path()
+        {
+            let _ = std::fs::remove_file(out.join(p));
+        }
+        match entry.unpack_in(out) {
+            Ok(true) => {}
+            Ok(false) => return Err(format!("Unsafe path in the archive: {path}")),
+            Err(e) => return Err(format!("Cannot extract {path}: {e}")),
+        }
+    }
+    Ok(())
+}
+
 /// Extracts every file of `zip` into `out` (flat or nested; no path may leave `out`).
 /// Existing files are replaced, e.g. when updating the engine.
 pub fn extract_zip(zip: &Path, out: &Path) -> Result<(), String> {
@@ -908,6 +941,55 @@ pub fn extract_zip(zip: &Path, out: &Path) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn tar_gz_extraction_keeps_links_and_stays_contained() {
+        let dir = tempfile::tempdir().unwrap();
+        let tp = dir.path().join("llama.tar.gz");
+        {
+            let gz = flate2::write::GzEncoder::new(std::fs::File::create(&tp).unwrap(), flate2::Compression::fast());
+            let mut t = tar::Builder::new(gz);
+            let mut h = tar::Header::new_gnu();
+            h.set_size(3);
+            h.set_mode(0o755);
+            h.set_cksum();
+            t.append_data(&mut h, "llama-b1/llama-server", &b"exe"[..]).unwrap();
+            let mut l = tar::Header::new_gnu();
+            l.set_entry_type(tar::EntryType::Symlink);
+            l.set_size(0);
+            t.append_link(&mut l, "llama-b1/libx.dylib", "llama-server").unwrap();
+            t.into_inner().unwrap().finish().unwrap();
+        }
+        let out = dir.path().join("out");
+        // A `.part` download is read by its name, twice (an update replaces the link).
+        let part = dir.path().join("llama.tar.gz.part");
+        std::fs::copy(&tp, &part).unwrap();
+        extract_archive(&part, &out).unwrap();
+        extract_archive(&part, &out).unwrap();
+        assert_eq!(std::fs::read(out.join("llama-b1").join("llama-server")).unwrap(), b"exe");
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            assert_eq!(std::fs::read_link(out.join("llama-b1").join("libx.dylib")).unwrap(), Path::new("llama-server"));
+            assert_eq!(std::fs::metadata(out.join("llama-b1").join("llama-server")).unwrap().permissions().mode() & 0o111, 0o111);
+        }
+        // A path leaving the folder is refused.
+        let evil = dir.path().join("evil.tar.gz");
+        {
+            let gz = flate2::write::GzEncoder::new(std::fs::File::create(&evil).unwrap(), flate2::Compression::fast());
+            let mut t = tar::Builder::new(gz);
+            let mut h = tar::Header::new_gnu();
+            h.set_size(1);
+            let name = b"../escape.txt";
+            h.as_gnu_mut().unwrap().name[..name.len()].copy_from_slice(name);
+            h.set_cksum();
+            t.append(&h, &b"x"[..]).unwrap();
+            t.into_inner().unwrap().finish().unwrap();
+        }
+        let out2 = dir.path().join("out2");
+        assert!(extract_archive(&evil, &out2).is_err());
+        assert!(!dir.path().join("escape.txt").exists());
+    }
 
     #[test]
     fn zip_extraction_is_contained() {

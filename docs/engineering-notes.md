@@ -26,6 +26,7 @@ Kokon.exe (Tauri 2 + React)      kokon-mcp.exe (MCP, stdio)      scripts
 | `sdcpp.rs` | Inference adapter — the only code that knows sd-server's schema |
 | `process.rs` | sd-server launch/reuse/stop, log capture, truthful progress parsing |
 | `engine.rs` | Async job queue, cancellation, OOM retry, saving |
+| `enhancer.rs`, `writer.rs` | Prompt+ instructions and requests; the opt-in Gemma 4 writer in llama.cpp's `llama-server` (started for a Prompt+ text, stopped before the image) |
 | `speed.rs` | Per-machine speed calibration of time estimates |
 | `diagnostics.rs` | GPU detection (nvidia-smi, DXGI, sysctl on macOS), readiness checks |
 | `store.rs` | SQLite gallery + content-addressed inputs |

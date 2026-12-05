@@ -152,6 +152,8 @@ pub struct Engine {
     /// First-run downloads (setup wizard).
     pub installer: Arc<crate::installer::Installer>,
     pub mac_bench: Arc<crate::mac_bench::MacBench>,
+    /// Fork: Gemma 4 in llama.cpp, the opt-in Prompt+ writer (`writer`).
+    pub writer: crate::writer::LlamaWriter,
     backend_version: Mutex<Option<String>>,
     last_activity: Mutex<Instant>,
 }
@@ -271,6 +273,7 @@ impl Engine {
             devices: Mutex::new(None),
             installer: crate::installer::Installer::new(),
             mac_bench: crate::mac_bench::MacBench::new(),
+            writer: crate::writer::LlamaWriter::new(data_dir),
             backend_version: Mutex::new(None),
             last_activity: Mutex::new(Instant::now()),
         }))
@@ -1434,7 +1437,9 @@ impl Engine {
         // Fork: Prompt+ on a model whose text encoder cannot write (MOSS-Image, Juggernaut Moss): another
         // installed model writes the prompt first, then this job's model loads as usual. For a painted area
         // or Expand it looks at the same view the model's own would (the job's inputs, prepared once more).
-        if request.enhance && !profile.writes_prompts() && request.layout.is_empty() {
+        // Fork: Gemma 4 (opt-in) writes for every model itself, in 4b.
+        let gemma = cfg.gemma_writer_ready();
+        if request.enhance && !profile.writes_prompts() && !gemma && request.layout.is_empty() {
             match plan.mode {
                 ResolvedMode::Generate => {
                     self.borrow_prompt_writer(id, &cfg, &request.prompt, seed, request.enhance_detail, None).await?;
@@ -1453,7 +1458,7 @@ impl Engine {
                 }
                 _ => {}
             }
-        } else if request.enhance && !profile.writes_prompts() && plan.mode == ResolvedMode::Generate {
+        } else if request.enhance && !profile.writes_prompts() && !gemma && plan.mode == ResolvedMode::Generate {
             // A layout: Prompt+ writes the scene as a new image (4b adds the boxes).
             self.borrow_prompt_writer(id, &cfg, &request.prompt, seed, request.enhance_detail, None).await?;
         }
@@ -1544,8 +1549,8 @@ impl Engine {
 
             // 4b. Prompt enhancer: rewrites the user's prompt, looking at the references
             // exactly as the image model gets them.
-            // Fork: whether the text encoder can see images in the engine (not for FLUX.3 / Krea 2).
-            let vision = cfg.profile().recommended_settings.prompt_vision;
+            // Fork: whether the text encoder can see images in the engine (not for FLUX.3 / Krea 2); Gemma 4 always sees them.
+            let vision = cfg.profile().recommended_settings.prompt_vision || gemma;
             // Fork: the text as each model takes it. The RGBA wording is Qwen-Image 2.1's.
             let as_model = |user: &str, text: &str| {
                 if plan.qwen_prompts {
@@ -1623,6 +1628,9 @@ impl Engine {
             }
 
             sd_req.adapt_to(&caps);
+
+            // Fork: the Prompt+ writer leaves the graphics card to the image model.
+            self.writer.stop();
 
             // 5. Submit and follow.
             let mut lines = self.server.subscribe_lines();
@@ -1917,6 +1925,14 @@ impl Engine {
         Ok(())
     }
 
+    /// Fork: one Prompt+ text, from Gemma 4 in llama.cpp (`gemma`: its port) or the engine's own writer.
+    async fn write_text(&self, id: &str, gemma: Option<u16>, client: &SdcppClient, req: &TextGenRequest, idle: Duration, on_delta: impl FnMut(&str)) -> AppResult<crate::sdcpp::TextGenDone> {
+        match gemma {
+            Some(port) => self.writer.text_gen(port, req, idle, on_delta, || self.is_cancelled(id)).await,
+            None => client.text_gen(req, idle, on_delta, || self.is_cancelled(id)).await,
+        }
+    }
+
     /// Runs the prompt enhancer for job `id` and streams its text into the job. Returns the
     /// new prompt, or None when the job keeps the user's prompt: the engine cannot write text,
     /// or the enhancer failed (both noted on the job). Errors only for a cancel or a crash.
@@ -1926,7 +1942,25 @@ impl Engine {
         if let Some(done) = self.jobs.lock().unwrap().get(id).and_then(|j| j.enhanced.clone()) {
             return Ok(Some(done));
         }
-        if !caps.text_generation {
+        // Fork: Gemma 4 (opt-in, Settings) writes in llama.cpp: started here, stopped before the image is made.
+        let gemma = if cfg.gemma_writer_ready() {
+            self.update(id, |j| {
+                j.view.status = JobStatus::EnhancingPrompt;
+                j.view.stage = None;
+            });
+            match self.writer.ensure_ready(cfg, || self.is_cancelled(id)).await {
+                Ok(port) => Some(port),
+                Err(e) if e.code == ErrorCode::Cancelled => return Err(e),
+                Err(e) => {
+                    tracing::warn!("Prompt+ writer Gemma 4 did not start: {} {:?}", e.message, e.detail);
+                    self.update(id, |j| j.view.notes.push(format!("Gemma 4 could not start ({}); the built-in writer was used.", e.message)));
+                    None
+                }
+            }
+        } else {
+            None
+        };
+        if gemma.is_none() && !caps.text_generation {
             self.update(id, |j| j.view.notes.push("This inference engine has no prompt enhancer (update it in Setup); your prompt was used as written.".into()));
             return Ok(None);
         }
@@ -1938,8 +1972,8 @@ impl Engine {
         let started = Instant::now();
         // A new image from references: each reference is labelled alone first, then the scene is
         // written from the labels without the images (see `enhancer::COMPOSE_SYSTEM_PROMPT`).
-        // Fork: whether the text encoder can see the images in the engine (not for FLUX.3 / Krea 2).
-        let vision = cfg.profile().recommended_settings.prompt_vision;
+        // Fork: whether the text encoder can see the images in the engine (not for FLUX.3 / Krea 2); Gemma 4 sees them.
+        let vision = cfg.profile().recommended_settings.prompt_vision || gemma.is_some();
         let req = if let Some(r) = own {
             // A painted area or an expansion: its request is made with its own view.
             r
@@ -1950,7 +1984,7 @@ impl Engine {
         } else if mode == ResolvedMode::Compose {
             let mut labels = Vec::with_capacity(images.len());
             for img in images {
-                let r = client.text_gen(&enhancer::label_request(img.clone(), prompt, seed), Duration::from_secs(120), |_| {}, || self.is_cancelled(id)).await;
+                let r = self.write_text(id, gemma, client, &enhancer::label_request(img.clone(), prompt, seed), Duration::from_secs(120), |_| {}).await;
                 match r {
                     Ok(done) => labels.push(enhancer::clean_label(&done.text)),
                     Err(e) if e.code == ErrorCode::Cancelled => return Err(e),
@@ -1978,7 +2012,10 @@ impl Engine {
                 self.update(id, |j| j.view.enhanced_prompt = Some(partial));
             }
         };
-        let r = client.text_gen(&req, Duration::from_secs(300), on_delta, || self.is_cancelled(id)).await;
+        let r = self.write_text(id, gemma, client, &req, Duration::from_secs(300), on_delta).await;
+        if gemma.is_some() && r.is_ok() {
+            self.update(id, |j| j.view.notes.push("Prompt+ wrote this prompt with Gemma 4.".into()));
+        }
         let failure = match r {
             Ok(done) => match enhancer::clean(&done.text) {
                 Some(t) => {

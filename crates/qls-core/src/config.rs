@@ -922,6 +922,16 @@ impl ModelProfile {
     }
 }
 
+/// Fork: the language model that writes Prompt+ texts. The built-in one is each model's own text encoder
+/// in Kokon's engine; Gemma 4 12B is an opt-in download that runs in llama.cpp (`writer`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum PromptPlusWriter {
+    #[default]
+    Builtin,
+    Gemma4,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct AppConfig {
@@ -979,6 +989,9 @@ pub struct AppConfig {
     /// Upscaler model (file stem in the upscalers folder); the bundled MoSR runs when its file
     /// is missing.
     pub upscaler_model: String,
+    /// Fork: who writes Prompt+ texts. Gemma 4 runs only once its files are installed
+    /// ([`Self::gemma_writer_ready`]); until then the built-in writer does.
+    pub prompt_plus_writer: PromptPlusWriter,
     /// Upscaler tile size in pixels; 0 = automatic (`planner::upscale_tile`).
     pub upscale_tile_size: u32,
     /// Share of the upscaler's result kept over a plain Lanczos enlargement (0..1; 1 = only
@@ -1057,6 +1070,7 @@ impl Default for AppConfig {
             prefix_cache_type: "q8_0".into(),
             eager_load: true,
             upscaler_model: DEFAULT_UPSCALER.into(),
+            prompt_plus_writer: PromptPlusWriter::Builtin,
             upscale_tile_size: 0,
             upscale_blend: 1.0,
             upscale_prescale: false,
@@ -1351,6 +1365,11 @@ impl AppConfig {
         }
         let order = [OFFICIAL_PROFILE_ID, USER_PROFILE_ID, OMNI_PROFILE_ID, QWEN_F16_PROFILE_ID, FLUX3_PROFILE_ID, KREA2_PROFILE_ID, FIBO2_DEV_PROFILE_ID, FIBO2_EDIT_PROFILE_ID];
         order.iter().filter_map(|id| self.profiles.iter().find(|p| p.id == *id)).find(|p| p.writes_prompts() && p.installed())
+    }
+
+    /// Fork: Gemma 4 writes Prompt+ texts: chosen in Settings and its engine and model installed.
+    pub fn gemma_writer_ready(&self) -> bool {
+        self.prompt_plus_writer == PromptPlusWriter::Gemma4 && crate::catalog::writer_downloads(self.gpu_backend).iter().all(|d| d.is_present(&self.sdcpp_dir))
     }
 
     pub fn user_profile(&self) -> Option<&ModelProfile> {
@@ -2304,4 +2323,34 @@ mod tests {
         assert!(c.engine_error().is_none());
     }
 
+
+    #[test]
+    fn gemma_writes_only_when_chosen_and_installed() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut cfg = AppConfig { sdcpp_dir: dir.path().to_path_buf(), ..AppConfig::default() };
+        assert_eq!(cfg.prompt_plus_writer, PromptPlusWriter::Builtin, "off by default");
+        cfg.prompt_plus_writer = PromptPlusWriter::Gemma4;
+        assert!(!cfg.gemma_writer_ready(), "nothing downloaded yet");
+        // Every file there (sparse files of the right size, the engine marked with its release).
+        for d in crate::catalog::writer_downloads(cfg.gpu_backend) {
+            if d.is_zip() {
+                for p in d.provides {
+                    let f = crate::catalog::join_rel(dir.path(), p);
+                    std::fs::create_dir_all(f.parent().unwrap()).unwrap();
+                    std::fs::write(f, b"x").unwrap();
+                }
+                d.write_tag(dir.path()).unwrap();
+            } else {
+                let f = d.path(dir.path());
+                std::fs::create_dir_all(f.parent().unwrap()).unwrap();
+                std::fs::File::create(f).unwrap().set_len(d.size).unwrap();
+            }
+        }
+        assert!(cfg.gemma_writer_ready());
+        cfg.prompt_plus_writer = PromptPlusWriter::Builtin;
+        assert!(!cfg.gemma_writer_ready(), "installed but not chosen");
+        // Saved and read back as the UI sends it.
+        let v = serde_json::to_value(AppConfig { prompt_plus_writer: PromptPlusWriter::Gemma4, ..AppConfig::default() }).unwrap();
+        assert_eq!(v["promptPlusWriter"], "gemma4");
+    }
 }
