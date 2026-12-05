@@ -172,6 +172,9 @@ export function layoutRatio(c: Pick<Composer, "aspect" | "resolution" | "customW
 }
 
 const outpaintInUse = (c: Composer) => !composing(c) && hasOutpaint(c.outpaint);
+/** Fork: areas with a text on the painted area: each text is that area's instruction, so Prompt+
+ * leaves them as written (it has no view of them; it invented edits, crates/qls-core/src/engine.rs). */
+export const regionsInUse = (c: Composer): boolean => maskInUse(c) && usableBoxes(c.mask!.areas).length > 0;
 
 /** Composer state -> stable service request. */
 export function buildRequest(c: Composer, parentId?: string | null): GenerationRequest {
@@ -204,7 +207,7 @@ export function buildRequest(c: Composer, parentId?: string | null): GenerationR
     client: "ui",
     parent_id: parentId ?? null,
     // A prompt Prompt+ wrote already is sent as it is, with the user's words kept beside it.
-    ...(reviewed ? { enhanced_from: c.enhancedFrom } : c.enhance ? { enhance: true, ...(c.enhanceDetail ? { enhance_detail: true } : {}) } : {}),
+    ...(reviewed ? { enhanced_from: c.enhancedFrom } : c.enhance && !regionsInUse(c) ? { enhance: true, ...(c.enhanceDetail ? { enhance_detail: true } : {}) } : {}),
     ...(layout ? { layout: usableBoxes(c.layout) } : {}),
   };
 }
@@ -215,7 +218,7 @@ export function buildRequest(c: Composer, parentId?: string | null): GenerationR
  * everything the prompt box makes: new images, edits, combines, coloured marks, a painted area
  * (crates/qls-core/src/enhancer.rs AREA_SYSTEM_PROMPT) and Expand (EXPAND_SYSTEM_PROMPT). */
 export function wantsPromptReview(c: Composer): boolean {
-  if (!c.enhance || c.enhancedFrom != null) return false;
+  if (!c.enhance || c.enhancedFrom != null || regionsInUse(c)) return false;
   if (!typedWords(c)) return !needsPrompt(c) && (maskInUse(c) || outpaintInUse(c));
   return c.enhanceReview;
 }

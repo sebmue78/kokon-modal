@@ -12,7 +12,7 @@ import {
   whatsNewDue,
   macBenchProgress,
   dayGroup, isGenericName, placeInCanvas, projectTitle, typedWords, withActionVerb,
-  activeLoras, activeOverrides, buildRequest, composing, editing, reviewRequest, wantsPromptReview, toggleLora, MAX_LORAS, jobPercent, compareBase, composerFromRecord, diffPixels, emptyComposer, expansionPixels, expansionPreset, jobLabel, jobSecondsLeft, lutInfo, moveRef, needsPrompt, normalizeQuality, persistentAdvanced, pipelineSummary,
+  activeLoras, activeOverrides, buildRequest, regionsInUse, composing, editing, reviewRequest, wantsPromptReview, toggleLora, MAX_LORAS, jobPercent, compareBase, composerFromRecord, diffPixels, emptyComposer, expansionPixels, expansionPreset, jobLabel, jobSecondsLeft, lutInfo, moveRef, needsPrompt, normalizeQuality, persistentAdvanced, pipelineSummary,
   planPipeline, remainingSeconds, sizeForWidth, timeAgo, upscaleRequest, upscaleTargets, versionLabels, type JobClock, type Ref,
   neighbourAfterRemoval, pageOutdated, previewIndex, starPromptDue, STAR_PROMPT_AFTER, formatBytes, formatDuration, installItemShort, installItemText, installProgress, installStep, installTimeLeft, timelineLinks, undoTarget, aspectLabel, parseRatio, sizeForRatio, sizeForLongSide, expandToRatio, expandToSize, arcLayout,
   goneVersions, moreLikeThisRequest, MORE_LIKE_THIS, PREVIEW_SIDE, stageFitsPreview, viewerWantsFull,
@@ -173,6 +173,14 @@ describe("buildRequest", () => {
     expect("enhance" in buildRequest(written)).toBe(false);
     const expand = { ...emptyComposer(), enhance: true, refs: [ref(1)], outpaint: { left: 10, right: 0, top: 0, bottom: 0, units: "percent" as const } };
     expect(wantsPromptReview(expand)).toBe(true);
+    // Areas with a text are their own instructions: no review, no Prompt+ (an empty area box changes nothing).
+    const box = { x: 0.3, y: 0.3, w: 0.4, h: 0.3, text: "remove the cat", points: [] };
+    const areas = { ...remove, mask: { inputId: "m", refKey: "k1", areas: [box] } };
+    expect(regionsInUse(areas)).toBe(true);
+    expect(wantsPromptReview(areas)).toBe(false);
+    expect("enhance" in buildRequest(areas)).toBe(false);
+    expect(buildRequest(areas).regions?.length).toBe(1);
+    expect(wantsPromptReview({ ...areas, mask: { ...areas.mask, areas: [{ ...box, text: " " }] } })).toBe(true);
     // A change still needs words.
     expect(wantsPromptReview({ ...remove, inpaintAction: "edit" as const })).toBe(false);
   });
