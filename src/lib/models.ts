@@ -75,6 +75,13 @@ export const CATALOG_MODELS: Record<string, CatalogModel> = {
     hint: "Photographic new images from text in 6 steps, brushed changes and Expand",
     about: `KandooAI's fine-tune of MOSS-Image for photography and film stills, with his Turbo built in: 6 steps without CFG, about 2 MP (Apache-2.0, commercial use allowed). Shares MOSS-Image's text encoder, so with MOSS-Image installed only the image model is new. Prompt+ follows KandooAI's prompting guide for it; another installed model (Qwen-Image 2.1 first) writes the prompt, which adds a model load. ${TEXT_ONLY}`,
   },
+  // Its own model id: its LoRAs and Prompt+ instructions are not MOSS-Image SFT's.
+  "moss-frame": {
+    name: "Moss-Frame",
+    full: "Moss-Frame 1.0",
+    hint: "New images in 4 steps: photos, anime and painting styles; brushed changes and Expand",
+    about: `JCMODEL's fine-tune of MOSS-Image for photography, anime and painted styles, 4 steps without CFG, up to 1.5K (free to use, as its author confirmed). It comes as a 5.4 GB file that Kokon converts once after the download (a minute or two) and then deletes. Shares MOSS-Image's text encoder, so with MOSS-Image or Juggernaut Moss installed only the image model is new. Start the prompt with the look you want ("An unretouched photograph…", "Anime-style illustration, flat 2D animation look…"), or turn on Prompt+: another installed model (Qwen-Image 2.1 first) writes it, which adds a model load. ${TEXT_ONLY}`,
+  },
   // Its own model id: one file holds the whole model (no text encoder or VAE of its own).
   "sensenova-u1.6": {
     name: "SenseNova U1.6",

@@ -8,7 +8,7 @@ import type { ProjectData } from "./store";
 import type {
   GpuBackend,
   AppConfig, AppErrorBody, GenerationRecord, GenerationRequest, HardwareReport, InputRecord, InstallStatus, JobView, LoraItem, LoraSuggestions, LutEntry, MacBenchState, ModelFileInfo, ModelScan, ModelSlot, ModelsStatus, Plan,
-  ServiceEvent, SetupReport, StatusResponse, UpscalerItem, EnhancerDefaults,
+  ServiceEvent, SetupReport, StatusResponse, UpscalerItem, EnhancerDefaults, PromptWriterStatus,
 } from "./types";
 
 export class ApiError extends Error {
@@ -137,6 +137,9 @@ export const api = {
   setGpu: (gpu: number) => call<{ saved: boolean }>("/setup/gpu", { method: "POST", body: json({ gpu }) }),
   upscalers: () => call<{ selected: string; active: string | null; items: UpscalerItem[] }>("/upscalers"),
   /** Progress in `installStatus` (preset "upscaler:<name>"). */
+  promptWriter: () => call<PromptWriterStatus>("/prompt-writer"),
+  downloadPromptWriter: () => call<InstallStatus>("/prompt-writer/download", { method: "POST" }),
+  removePromptWriter: () => call<{ freed_bytes: number }>("/prompt-writer", { method: "DELETE" }),
   downloadUpscaler: (name: string) => call<InstallStatus>(`/upscalers/${encodeURIComponent(name)}/download`, { method: "POST" }),
   /** The click-to-select model (MobileSAM, run here in the webview): there or not, and its size. */
   segmentStatus: () => call<{ installed: boolean; bytes: number }>("/segment"),

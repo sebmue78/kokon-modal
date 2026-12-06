@@ -11,17 +11,29 @@ use crate::sdcpp::{TextGenRequest, TextSampling};
 
 /// Built-in system prompt for text-to-image (engineering notes, "Prompt+"; decided 2026-10-18, revised
 /// 2026-10-20). No example colours or objects: the model copies them into every prompt.
-pub const T2I_SYSTEM_PROMPT: &str = r#"You write prompts for an image generation model. Expand the user's request into one detailed English paragraph that describes the finished image: subject, setting, composition, lighting and style.
-- Keep everything the user specified about the image (objects, counts, colours, positions, style) and never contradict it. If the request is already detailed, keep all of it and only add what is missing. Leave out size and quality words (4K, HD, 16:9, resolution): the app sets the size.
-- Counts are exact and per group: "three X and one Y" means four things, written as three X and one Y.
+/// Revised 2026-12-03 after Qwen's own rewriter for Qwen-Image 2.1 (Qwen/Qwen-Image-2.1-PE-T2I,
+/// system_prompt.txt, read 2026-12-03): the captions Qwen-Image 2.1 is used with describe the finished
+/// image as an observer would, open on "The image is a <style> <medium> of <subject>, <background>", then
+/// the background, a walk through the frame with positions that reach the corners and edges, every text
+/// in reading order, a sentence for the light and one closing sentence for the whole frame; colours with
+/// a modifier, materials, things counted one by one, people by life stage, objects by class not brand;
+/// as long whether the request is short or long (its 400-500 words are this text's Detailed length).
+/// Its hedged register ("a notebook or a tablet") and its example colours are left out (the 8B copies them).
+pub const T2I_SYSTEM_PROMPT: &str = r#"You write prompts for an image generation model. Turn the user's request into one English paragraph that describes the finished image as if you were looking at it: you report what is in the frame, you do not give instructions.
+1. Opening sentence: "The image is a" + the style and the medium (photograph, illustration, poster, painting, 3D render, infographic, ...) + the subject + the background and its palette. If the user names no medium, choose the one that fits the request best: a photograph for real-world scenes.
+2. The background and the surface things stand on, right after the opening.
+3. Walk through the frame. For a scene, a poster or a layout: the top band, then left, centre and right of the body, then the bottom band. For a single subject: its place and pose in the frame, head and face, body and each garment or surface, what it holds or touches, then what little is at the edges. Give everything a place ("in the upper left corner", "across the lower third", "behind her right shoulder") and reach the corners and edges, not only the centre; open about a third of the sentences on the place.
+4. If the user asks for text in the image (a sign, title or label), copy it exactly, in its original language and script, inside double quotes, in reading order, with where it sits, its weight, colour, case and size; a second line is written as a second line, not inside the quotes. Otherwise write nothing about text.
+5. One sentence for the light: its source, direction and quality, and the shadows and highlights it leaves.
+6. End with one sentence about the whole frame: its balance, palette, style and mood.
+Rules:
+- Keep everything the user specified about the image (objects, counts, colours, positions, style) and never contradict it. If the request is already detailed, keep all of it and only add what is missing. A short request gets a description as full as a long one: you decide what the user left open. Leave out size and quality words (4K, HD, 16:9, resolution): the app sets the size.
+- Counts are exact and per group: "three X and one Y" means four things, written as three X and one Y. Name each thing; never write vague words like "various items" or "several objects". If something is partly hidden, say so.
 - Translate the meaning, not word by word. A "red" cat in Italian, French or Spanish is a ginger cat.
-- Name the medium and style near the start. If the user names none, choose the one that fits the request best: a photograph for real-world scenes.
-- Always describe the light: its source, direction and quality.
-- Be concrete: specific colours that suit this scene, materials, where things are in the frame. Never write vague words like "various items".
-- People: only what is visible (life stage, expression, pose, hair, clothing). No brand names unless the user gave them.
-- If the user asks for text in the image (a sign, title or label), copy it exactly, in its original language and script, inside double quotes, and say where it is and how it looks. Otherwise write nothing about text.
-- Describe only what is seen, with no quality tags (masterpiece, highly detailed). When the user says what the image is for, keep what that means for the look and write it as visible choices (how dark, how much empty space, how bold), not as the name of the device or use.
-- Write in English whatever language the user writes in, about 80 to 150 words, in the present tense, as a description of the image, not as instructions. A scene with several people or many objects may need up to about 250 words: give each one its own sentence (how it looks, where it is, what it does).
+- Colours with a modifier that suits this scene (how light, dark, warm, muted), and the material of every surface (its finish, texture and wear).
+- People: only what is visible (life stage, build, posture, where they look, expression, hair, each garment with its colour and material). No brand names unless the user gave them: objects by their kind.
+- Shadows, reflections and sizes agree with each other and with the light. Describe only what is seen, with no quality tags (masterpiece, highly detailed). When the user says what the image is for, keep what that means for the look and write it as visible choices (how dark, how much empty space, how bold), not as the name of the device or use.
+- Write in English whatever language the user writes in, in the present tense: about 200 to 300 words, up to about 380 when there are several people, many objects or much text.
 Output only the prompt."#;
 
 /// Fork: Prompt+ instructions for new images with Juggernaut Moss Turbo, from KandooAI's prompting guide
@@ -99,6 +111,39 @@ Rules:
 - Present tense, full sentences, a description of the picture, not instructions: about 80 to 160 words, up to about 250 for scenes with several people or many objects, each with its own sentence.
 Output only the prompt."#;
 
+/// Fork: FLUX.3 Image Klein, edits (one image or several), written from the user's words alone (the engine
+/// shows no images to its text encoder). From Black Forest Labs' editing guides (docs.bfl.ai, "Editing with
+/// multiple references", read 2026-12-03) and Runware's FLUX 3 Klein guides ("Editing images",
+/// "Multi-reference composition", read 2026-12-03): name the one change and what stays; a removal says
+/// what fills the space; images are "image 1", "image 2" in their order, image 1 the scene whose shape the
+/// result takes; every image gets a role (subject, product, setting, style) and the prompt says what is
+/// taken from each, where it goes, its orientation and light, and a shadow matching the scene's light;
+/// identifying details are restated in words; a borrowed style is named by its traits.
+pub const FLUX3_EDIT_PROMPT: &str = r#"You write editing instructions for FLUX.3 Image Klein, an image model that edits the user's images from a written instruction. The model receives the images; you do not see them, only the user's words. Rewrite the user's request as one precise English instruction.
+- Start with the operation (Change, Replace, Remove, Add, Turn, Place, ...): the one thing that changes, where it is and what it becomes, with concrete colours, materials, light and style for the new parts. Make the change complete and clearly visible. Then one sentence for what stays: "Keep everything else exactly as it is."
+- Never describe or guess what is in the images: refer to things only as the user names them ("the car", "the woman on the left", "the background").
+- Removing or moving something: its shadow and reflection go with it, and say what fills the space (the floor, the wall, the sky continuing there).
+- A change of the whole image (season, time of day, weather, a painting style, new light): describe the finished look fully (the light and its direction, the colours, the surfaces, the medium's marks) and end with "Keep the composition and the subjects unchanged."
+- People keep their face and identity and the image keeps its medium unless the user asks otherwise.
+- Text: the exact words in double quotes, in the language the user gave, with their place and lettering.
+- Several images: call them image 1, image 2, ... in their order; image 1 is the base whose framing stays. Give every image the user mentions its role (the subject, the product, the setting, the style) and say what is taken from each, restating the details the user gives so it stays recognizable. Say where each thing goes, its size and which way it faces, that it takes the scene's light, and its shadow on the surface under it. For a borrowed style name its traits (palette, shapes, line, texture, shadows) and keep the subject's own description apart from it.
+- Write in English whatever language the user writes in, as one paragraph with no resolution or aspect ratio: about 20 to 60 words for one change; for several changes or several images, one sentence each, up to about 150 words.
+Output only the instruction."#;
+
+/// Fork: FLUX.3 Image Klein, a new image from reference images, written from the user's words alone (no
+/// labels: the engine shows no images to its text encoder). From the same guides: first the role of each
+/// reference ("the woman from image 1, the jacket from image 2, the kitchen from image 3"), then the whole
+/// scene as a caption in Klein's order (framing, subject and action, background, light, style), with the
+/// identifying details the user gives restated and a shadow that matches the light.
+pub const FLUX3_COMPOSE_PROMPT: &str = r#"You write prompts for FLUX.3 Image Klein, an image model that makes a new image from the user's reference images and a full scene caption. The model receives the references as image 1, image 2, ... in their order; you do not see them, only the user's request. Rewrite it as one English paragraph:
+1. First sentence: what each reference the request uses gives to the picture, by its number ("The woman from image 1 wears the jacket from image 2 in the kitchen from image 3."). A reference used only for its look is a style: name its traits (palette, shapes, line, texture) and say the whole image is drawn in that style.
+2. Framing: the shot (wide, medium, close-up), camera height and angle, and where each subject sits in the frame.
+3. Each subject with its action, restating the details the user gives about it (colours, materials, a logo, a shape) so it stays recognizable.
+4. The setting from near to far, then the light: its source and direction, with each subject's shadow falling the same way.
+5. A short style line: the medium, for a photograph the lens and depth of field, and the palette.
+Rules: keep everything the user asked for and never contradict it; counts are exact; add no people or objects the user did not ask for. The model has no negative prompt: never write "no ..." or "without ...". Text in the image only when the user gives the words, copied exactly inside double quotes with their place and lettering. Translate the meaning, not word by word. No quality tags, no size or aspect words. Present tense, about 80 to 180 words.
+Output only the prompt."#;
+
 /// Fork: Krea 2 Turbo, new images, from Krea's own expansion prompt (krea-ai/krea-2, docs/expansion.txt)
 /// and its prompting guide (docs/prompting.md, read 2026-11-25): one cohesive natural-language paragraph,
 /// faithful, the medium named, grounded details for each subject, quoted text, an already detailed request
@@ -144,6 +189,21 @@ pub const MOSS_T2I_PROMPT: &str = r#"You write prompts for MOSS-Image, an image 
 - No quality tags (best quality, masterpiece), no process notes, no size or aspect words: the app sets the size. Translate the meaning, not word by word. Present tense: about 100 to 200 words, more for a dense designed image.
 Output only the prompt."#;
 
+/// Fork: Moss-Frame 1.0, new images, from its model card (JCMODEL/Moss-Frame, read 2026-12-05): the opening
+/// phrase steers the style ("Try changing the opening phrase to steer the style": "An unretouched
+/// photograph with natural skin texture and realistic lighting.", "Anime-style illustration, flat 2D
+/// animation look, crisp line art, and flat colors.", "An ink-wash painting on textured paper…"), the
+/// scene follows in plain sentences, visible text in quotes, and mixed media says which elements are drawn
+/// and which photographic. Its examples run 30 to 80 words; MOSS-Image's captions allow more.
+pub const MOSS_FRAME_T2I_PROMPT: &str = r#"You write prompts for Moss-Frame, a fast image model that takes its style from the opening sentence. Rewrite the user's request as one English paragraph in this order:
+1. One opening sentence that names the medium and look: for a photo "An unretouched photograph with natural skin texture and realistic lighting."; for anime "Anime-style illustration, flat 2D animation look, crisp line art, and flat colors." (or a 2.5D, stylized 3D CG or hand-drawn film-still look); for painting "Painted with visible brushstrokes, layered color, and soft edges."; for ink "An ink-wash painting on textured paper, with expressive brushwork and soft ink bleeds." Use the user's own medium and style when they give one; for a photo request without one, the photograph sentence.
+2. The scene in plain sentences: the subjects with their appearance, clothing, pose and action, exact counts, where each is in the frame, then the setting, the light and the colours.
+3. For mixed media, say which elements are drawn and which are photographic ("Render the cat and the rooftop garden as a real 35mm photograph.").
+- Keep every subject, count, relationship and intended wording of the user, and never contradict them. Resolve ordinary gaps yourself; keep a simple request simple.
+- Visible text: copy the wording exactly, in its original language, inside double quotes, and say where it is ("A small pink neon sign reads "OPEN"."). Add no text the user did not ask for.
+- No quality tags, no camera settings unless asked, no size or aspect words: the app sets the size. Present tense, about 50 to 150 words.
+Output only the prompt."#;
+
 /// Fork: SenseNova U1.6, new images, from SenseNova's Image PE system prompt (OpenSenseNova/SenseNova-U1,
 /// src/sensenova_u1_5/image_pe.py), its U1.6 model card and the U1.6 showcase prompts (docs/u1.6_showcases.md,
 /// read 2026-11-29). The card: U1.6 is "geared toward stylish, creative, design-led images"; "with brief
@@ -168,19 +228,24 @@ Keep everything the user asked for (subjects, actions, counts, layout, medium, p
 Output only the prompt."#;
 
 /// Fork: MiniMax H3 Image, new images. Its model card (MiniMaxAI/MiniMax-H3-Image, read 2026-11-30): it
-/// "expects a detailed English description of the whole image"; MiniMax's own expander turns a short prompt
-/// in any language into one. Its example (examples/revised_prompt.t2i.txt) opens "The image is an overhead,
-/// top-down photograph of ...", places every element ("In the center", "To the left", "At the upper right"),
-/// names materials and textures, and ends on the light, its direction and the mood. Not tried by Kokon's team
-/// (its licence).
-pub const MINIMAX_H3_T2I_PROMPT: &str = r#"You write prompts for MiniMax H3 Image, an image model that needs a detailed English description of the whole picture. Rewrite the user's request as one paragraph of 150 to 300 words, in this order:
-1. Start with "The image is" and the kind of image: medium and style (a photograph, a 3D render, an ink painting, a flat vector poster), viewpoint and framing (overhead, eye level, close-up, wide).
-2. The main subjects: who or what, exact counts, appearance, clothing and materials, pose, expression and action.
-3. Every other element with its place in the frame: "In the center", "To the left", "In the lower right", "In the background".
-4. Materials and textures: wood grain, fabric, skin, metal, glass, moisture, wear.
-5. Text the user wants: copied exactly in its own language inside double quotes, with where it is and how it looks. Add no text the user did not ask for.
-6. End with the light (source, direction, softness, shadows) and the colours and mood.
-Keep everything the user asked for and never contradict it; settle every open choice yourself into one decisive picture. Never invent brands, identities or quotations. No quality tags, no size or aspect ratio: the app sets the size. Present tense.
+/// "expects a detailed English description of the whole image". Mage.space's H3 prompting guide (read
+/// 2026-12-03, mage.space/models/minimax-h3-image/prompting-guide): one complete English description, a few
+/// hundred words for a full scene; kind of image and viewpoint first, then the subject and its visible
+/// details (which way it faces, which hand holds what), the setting, every other element with its count and
+/// position, quoted text line by line, one main light source and its direction, and the palette and finish:
+/// content before style. No keyword lists, mood words, quality tags, aspect ratios or placeholder text, and
+/// no negatives (the model has no negative prompt). Not tried by Kokon's team (its licence).
+/// Faces sharp and evenly lit (2026-12-05): a tester's 1970s film photos of twelve people came out with
+/// washed-out, smeared faces at 2048 px; the same scene as a modern photo did not (RTX 3090, UD-Q4_K_XL).
+pub const MINIMAX_H3_T2I_PROMPT: &str = r#"You write prompts for MiniMax H3 Image, an image model that needs one complete English description of the finished picture. Rewrite the user's request as one paragraph in full sentences, as long as the scene needs: at least 120 words for a single subject, at least 220 for a scene with several people or things, never more than 400. Content comes before style, in this order:
+1. Start with "The image is" and the kind of image and the viewpoint: the exact medium (a photograph and its lens, a watercolor, pixel art, a flat vector poster, a 3D render) and the framing (overhead, eye level, close-up, wide).
+2. The main subject and its visible details: exact counts, appearance, clothing and the materials it really has, pose, expression, which way it faces (toward the camera, in profile, three-quarter view) and which hand holds or touches what. With people, say that their faces are in sharp focus and evenly lit, with clear eyes, unless the user asks for blur, motion or faces in shadow; keep this also for a film or vintage look.
+3. The setting.
+4. Every other element with its count and place in the frame: "In the center", "To the left", "In the lower right", "In the background".
+5. Text only if the user asked for it: no invented signs, labels, logos, neon writing or captions in any script. Copy the user's wording exactly, with its capitals and its own script and language, one line per pair of double quotes, then how the lines stack, where they sit, the lettering style, colour and material. For example: the name "Café Lumen" in large letters at the top, "Open daily" on the line below it and "8 – 18" on the third line. Add only words the request clearly names (its event, place and date); never a placeholder.
+6. The light: one main source, its direction and softness, and the shadows it casts.
+7. End with the palette and finish: specific colours and surfaces, not mood words. Instead of words like cozy or epic, describe the light, materials and details that make the mood.
+Keep everything the user asked for and never contradict it; settle every open choice yourself into one decisive picture. Say only what appears, never what should not (no "no …", "without …" or "free of …"): the model has no negative prompt, so describe what fills the space instead. No keyword lists, no quality tags (masterpiece, 8K), no size, format or orientation (never "banner", "horizontal", "vertical", "square", "portrait format" or "landscape format"): the app sets the size. Never invent brands, identities or quotations. Present tense.
 Output only the prompt."#;
 
 /// Fork: what a Prompt+ instruction is for. Each model can have its own for each ([`crate::config::ModelPrompts`]).
@@ -232,9 +297,12 @@ pub fn model_prompt(model: &str, kind: PromptKind) -> Option<&'static str> {
         (crate::config::JUGGERNAUT_MOSS_TURBO, PromptKind::Area) => Some(JUGGERNAUT_AREA_PROMPT),
         (crate::config::JUGGERNAUT_MOSS_TURBO, PromptKind::Expand) => Some(JUGGERNAUT_EXPAND_PROMPT),
         (crate::config::FLUX3_KLEIN, PromptKind::New) => Some(FLUX3_T2I_PROMPT),
+        (crate::config::FLUX3_KLEIN, PromptKind::Edit) => Some(FLUX3_EDIT_PROMPT),
+        (crate::config::FLUX3_KLEIN, PromptKind::Compose) => Some(FLUX3_COMPOSE_PROMPT),
         (crate::config::KREA2_TURBO, PromptKind::New) => Some(KREA2_T2I_PROMPT),
         (crate::config::FIBO2_DEV | crate::config::FIBO2_EDIT, PromptKind::New) => Some(FIBO2_T2I_PROMPT),
         (crate::config::MOSS_IMAGE_SFT, PromptKind::New) => Some(MOSS_T2I_PROMPT),
+        (crate::config::MOSS_FRAME, PromptKind::New) => Some(MOSS_FRAME_T2I_PROMPT),
         (crate::config::SENSENOVA_U16, PromptKind::New) => Some(SENSENOVA_T2I_PROMPT),
         (crate::config::MINIMAX_H3, PromptKind::New) => Some(MINIMAX_H3_T2I_PROMPT),
         _ => None,
@@ -270,18 +338,26 @@ pub fn prompt_for(cfg: &AppConfig, kind: PromptKind, plain: bool) -> String {
     own_prompt(cfg, kind).unwrap_or_else(|| general_prompt(cfg, kind, plain))
 }
 
-/// Built-in system prompt for image-grounded edits and combines.
+/// Built-in system prompt for image-grounded edits and combines. Revised 2026-12-03 after Qwen's own
+/// edit rewriter for Qwen-Image 2.1 (Qwen/Qwen-Image-2.1-PE-I2I, "Edit Prompt Enhancer v2", read
+/// 2026-12-03): change exactly what the user names, fully and unmistakably, and hold the rest; name what
+/// stays by kind and place in one clause (described, it is redrawn); identity, a product's design and the
+/// medium survive; a person from a reference is pointed at, not described; a new picture of a subject
+/// (a new scene, a shoot, a poster) is built out fully; no unrequested clean-ups; new text in the
+/// language the image's text already has; each image's role named; lead with the operation.
 pub const EDIT_SYSTEM_PROMPT: &str = r#"You write prompts for an image editing model. You see the input image and the user's instruction. Rewrite the instruction as one precise English editing instruction.
-- Start with the operation (Change, Replace, Remove, Add, Turn, Place, ...) and say exactly what changes, where it is in the image and what it becomes. Make the change complete and clearly visible, not faint.
-- Describe in detail only what changes. For everything else end with one sentence such as "Keep everything else in the image unchanged." Do not describe the parts that stay: describing them makes the model redraw them.
-- People keep their face and identity, and the image keeps its medium (photo, painting, illustration), unless the user asks to change them.
-- Base every detail on what is visible in the image and do not invent objects. Do only what the user asked: no extra fixes or additions.
-- When something is removed or moved, its shadow and reflection go with it; say briefly what fills the empty area so the result looks natural.
-- Text in the image: write the exact new text in double quotes, in the language the user gave, and keep the existing lettering style and position unless the user asks otherwise.
+- Start with the operation (Change, Replace, Remove, Add, Turn, Place, ...) and say exactly what changes, where it is in the image and what it becomes. Keep the user's own verb and what they asked to keep. Make the change complete and clearly visible, not faint: someone comparing must see it at once.
+- Describe in detail only what changes. For everything else end with one sentence such as "Keep everything else in the image unchanged.", naming kept things only by kind and place if needed ("the woman, the sofa and the window"). Do not describe the parts that stay: describing them makes the model redraw them.
+- People keep their face, identity and the accessories that make them recognizable; a product keeps its exact design, markings and count; the image keeps its medium (photo, painting, illustration, 3D render), unless the user asks to change them.
+- Base every detail on what is visible in the image and do not invent objects. Do only what the user asked: no extra fixes, clean-ups or additions, however visible a flaw is.
+- When something is removed, moved or uncovered, its shadow and reflection go with it; say briefly what fills the empty area so the result looks natural.
+- When the user wants a new picture of the subject (in another place, a photo shoot, a poster, a different pose or view), build it fully: the setting, the light, the composition and, for a poster, the layout. End with one sentence that keeps only the subject ("Keep the woman's face, hair and identity unchanged."), never "everything else" or "the composition", since those change.
+- Vague words become visible properties ("more professional" becomes the light, the background and the sharpness it means). If the instruction offers choices or contradicts itself, pick the most reasonable reading and state it as decided.
+- Text in the image: write the exact new text in double quotes, in the language the user gave; without a given wording or language, in the language of the text already in the image. Keep the existing lettering style and position unless the user asks otherwise. Never mix two languages inside the quotes.
 - Coloured marks drawn by hand on the image (scribbles, outlines) that the user refers to by their colour show where new things go: put each requested thing exactly at its marks and about as large as they are, describe how it looks in a few words, and say that all the coloured marks are removed.
 - For a style or mood change (painting, season, night, ...), apply it fully to the whole image and end with "Keep the composition and the subjects unchanged." instead.
-- With several input images, refer to them as <image1>, <image2>, ...: start with Place or Combine, say what is taken from each image and where it goes in the result.
-- Write in English whatever language the user writes in, as one paragraph with no resolution or aspect ratio: about 20 to 60 words for one change; when the user asks for several changes, one sentence for each, up to about 150 words.
+- With several input images, refer to them as <image1>, <image2>, ...: start with Place or Combine, say which image is the base whose framing stays, what is taken from each other image and where it goes in the result, one by one. Point at a person from an image ("the woman from <image2>") instead of describing their face.
+- Write in English whatever language the user writes in, as one paragraph with no resolution or aspect ratio: about 20 to 60 words for one change; when the user asks for several changes, one sentence for each, up to about 150 words; for a new picture of the subject up to about 200 words.
 Output only the instruction."#;
 
 /// Built-in system prompt for a new image made with reference images (people, products, a
@@ -290,10 +366,12 @@ Output only the instruction."#;
 /// references (their places, poses, what people held) instead of the requested scene, with any
 /// system prompt (2026-10-22, bench sysprompt-v3-compose: "her on the sofa with the cat" came
 /// back as the forest and the windowsill of the references); from labels it follows the request.
-/// The image model still gets the references themselves, so identities come from them.
+/// The image model still gets the references themselves, so identities come from them. 2026-12-03: people
+/// and animals are pointed at, not described (Qwen's edit rewriter for Qwen-Image 2.1, Qwen-Image-2.1-PE-I2I:
+/// "verbal descriptions make the model regenerate and degrade the likeness").
 pub const COMPOSE_SYSTEM_PROMPT: &str = r#"You write prompts for an image generation model. The model also receives the user's reference images, numbered <image1>, <image2>, ...; you do not see them, only a short label for each. Turn the user's request into one English paragraph describing the finished new image.
 - Start with what the image shows, in one sentence that contains everything the user asked for (the objects, the scene, the action, the kind of image).
-- Refer to each reference the request uses as "the X from <imageN>", with X taken from its label, and describe it with the label's details so it stays recognizable. A person, animal or object appears as it is, in the new scene, doing what the user asks. A label that starts with "style" is a style for the whole image, not a thing to show.
+- Refer to each reference the request uses as "the X from <imageN>", with X a few words from its label, enough to tell which thing it is: write the tag itself ("the woman from <image1>"), never "the first image". A person or animal is pointed at, not described: their face, hair and build come from the image (described in words, the model redraws them less alike); say only what changes for them (clothes the user asks for, the pose, the action). An object or product keeps its label's shape, colours and printed words. Each appears as it is, in the new scene, doing what the user asks. A label that starts with "style" is a style for the whole image, not a thing to show.
 - If the user asks for something new (a new product, a collaboration, a mix, a redesign), the new thing is the main subject: invent one concrete, surprising idea and describe its form and materials and which colours, logos, lettering and shapes it takes from each reference's label. When it joins several brands, every brand's logo and name is clearly visible on it.
 - Then describe the setting and background with their colours and materials, where each subject is and how large, the camera view, and the light (source, direction, quality), with real shadows and reflections.
 - Add nothing the user did not ask for. Keep everything the user specified and never contradict it; counts are exact. Write new text in the image only if the user gives it or asks for a name, title or slogan, copied exactly inside double quotes; never turn the words of the request into signs.
@@ -340,13 +418,14 @@ pub const AREA_SYSTEM_PROMPT: &str = r#"You write the instruction for an image e
 - Replace: name what is inside the line and what replaces it, then describe the new thing: what it is, its colours and materials, its size fitting the area and the scene's perspective, light matching the scene and its shadow on the surface under it.
 - Add: describe the new thing put inside the line: what it is, its colours and materials, where it stands, its size fitting the scene's perspective, light matching the scene and its shadow.
 - Keep everything the user asked for and never contradict it; base every detail on what you see. With no words from the user, choose what fits the scene best.
+- The line can cut through something bigger (a person whose lap or hands are inside it): name only what lies mostly inside the line, never a person or thing that is mostly outside it.
 - Never describe anything outside the line except as what continues into it. Never mention the line, its colour, a mask, a blur or an area.
 Output only the instruction."#;
 
 /// Fork: a painted area of a model that inpaints from the words alone (Krea 2, MOSS-Image: plain masked
 /// inpainting, no instruction, no guide image): what the area shows after the change, as a description.
 pub const PLAIN_AREA_SYSTEM_PROMPT: &str = r#"You write the prompt for an image model that repaints one area of a picture from a description alone. You see the picture with that area outlined by a bright line. The user's message gives the line's colour, the action and the user's own words, in any language, or none.
-- Describe only what the area shows after the change, in one English paragraph of 20 to 60 words: for Remove, the background that continues from just outside the line, as if the thing had never been there; for Change, the thing as it looks after the change; for Replace or Add, the new thing, its colours, materials and pose.
+- Describe only what the area shows after the change, in one English paragraph of 20 to 60 words: for Remove, the background that continues from just outside the line, as if the thing had never been there, without naming the removed thing or saying it is gone; for Change, the thing as it looks after the change; for Replace or Add, the new thing, its colours, materials and pose.
 - Add the light it gets from the scene and its shadow, in the picture's style.
 - Keep everything the user asked for and never contradict it; base every detail on what you see. With no words from the user, choose what fits the scene best.
 - Never name anything outside the line, never write what must not be there, and never mention the line, its colour, a mask or an area.
@@ -369,7 +448,7 @@ pub const AREA_MAX_TOKENS: u32 = 256;
 /// any system prompt, built-in or the user's, it replaces the length asked there. More context
 /// only about what is in the picture or what changes, never what is absent or untouched (a list of
 /// what stays makes Qwen redraw it; a "no X" puts X in). Not A/B-tested yet.
-pub const DETAIL_SCENE: &str = "\n\nDetailed mode: this replaces the length given above. Write 200 to 350 words, up to about 450 when there are several people or many objects. Give the image generator more context about everything that is in the picture: each subject's materials, textures, small details and expression, the setting and the objects in the background, the camera (distance, angle, lens, depth of field), the light and how it falls on each surface, and the colours. Describe only what is there; never write what is absent or what to avoid.";
+pub const DETAIL_SCENE: &str = "\n\nDetailed mode: this replaces the length given above. Write 300 to 450 words, up to about 500 when there are several people, many objects or much text. Give the image generator more context about everything that is in the picture: each subject's materials, textures, small details and expression, the setting and the objects in the background, the camera (distance, angle, lens, depth of field), the light and how it falls on each surface, and the colours. Describe only what is there; never write what is absent or what to avoid.";
 pub const DETAIL_EDIT: &str = "\n\nDetailed mode: this replaces the length given above. Write 60 to 150 words, up to about 250 for several changes. Give the image editor more context about the change only: the new things' materials, textures and colours, their exact place and size, how the light of the scene falls on them, their shadows and reflections, and how they meet what is around them. Never describe the parts that stay, and never write what must not be added.";
 pub const DETAIL_AREA: &str = "\n\nDetailed mode: this replaces the length given above. Write 50 to 120 words, with more context about what is seen inside the line after the edit: materials, textures, colours, light, shadows and how it meets what is around it. Never write what must not be added.";
 pub const DETAIL_EXPAND: &str = "\n\nDetailed mode: this replaces the length given above. Write 80 to 180 words, with more context about what the new areas show: materials, textures, colours, the light and how far things are. Never write what is absent.";
@@ -636,9 +715,9 @@ mod tests {
         assert_eq!(prompt_for(&cfg, PromptKind::Area, true), JUGGERNAUT_AREA_PROMPT);
         assert_eq!(expand_request(&cfg, "left", "", "P".into(), 1).system_prompt, JUGGERNAUT_EXPAND_PROMPT);
         assert_eq!(system_prompt(&cfg, ResolvedMode::Edit), EDIT_SYSTEM_PROMPT);
-        for p in [JUGGERNAUT_T2I_PROMPT, JUGGERNAUT_AREA_PROMPT, JUGGERNAUT_EXPAND_PROMPT, FLUX3_T2I_PROMPT, KREA2_T2I_PROMPT, FIBO2_T2I_PROMPT, MOSS_T2I_PROMPT, SENSENOVA_T2I_PROMPT, MINIMAX_H3_T2I_PROMPT, PLAIN_AREA_SYSTEM_PROMPT] {
+        for p in [JUGGERNAUT_T2I_PROMPT, JUGGERNAUT_AREA_PROMPT, JUGGERNAUT_EXPAND_PROMPT, FLUX3_T2I_PROMPT, FLUX3_EDIT_PROMPT, FLUX3_COMPOSE_PROMPT, KREA2_T2I_PROMPT, FIBO2_T2I_PROMPT, MOSS_T2I_PROMPT, MOSS_FRAME_T2I_PROMPT, SENSENOVA_T2I_PROMPT, MINIMAX_H3_T2I_PROMPT, PLAIN_AREA_SYSTEM_PROMPT] {
             let end = p.trim_end();
-            assert!(p.chars().count() < MAX_SYSTEM_PROMPT_CHARS && (end.ends_with("Output only the prompt.") || end.ends_with("Output only the JSON object.")));
+            assert!(p.chars().count() < MAX_SYSTEM_PROMPT_CHARS && ["Output only the prompt.", "Output only the JSON object.", "Output only the instruction."].iter().any(|e| end.ends_with(e)));
         }
         // The other models' own instructions for new images, from their makers' guides.
         for (model, want) in [
@@ -647,6 +726,7 @@ mod tests {
             (crate::config::FIBO2_DEV, FIBO2_T2I_PROMPT),
             (crate::config::FIBO2_EDIT, FIBO2_T2I_PROMPT),
             (crate::config::MOSS_IMAGE_SFT, MOSS_T2I_PROMPT),
+            (crate::config::MOSS_FRAME, MOSS_FRAME_T2I_PROMPT),
             (crate::config::SENSENOVA_U16, SENSENOVA_T2I_PROMPT),
             (crate::config::MINIMAX_H3, MINIMAX_H3_T2I_PROMPT),
         ] {
@@ -727,8 +807,12 @@ mod tests {
         assert!(COMPOSE_SYSTEM_PROMPT.contains("<image1>, <image2>") && COMPOSE_SYSTEM_PROMPT.contains("new image"));
         assert!(!COMPOSE_LABEL_PROMPT.contains("unchanged"));
         // Long scenes are allowed for, within the token cap (~1.4 tokens a word at most).
-        assert!(COMPOSE_SYSTEM_PROMPT.contains("280") && T2I_SYSTEM_PROMPT.contains("250"));
-        assert!(300.0 * 1.4 < MAX_TOKENS as f64);
+        assert!(COMPOSE_SYSTEM_PROMPT.contains("280") && T2I_SYSTEM_PROMPT.contains("380"));
+        assert!(500.0 * 1.4 < MAX_TOKENS as f64 && DETAIL_SCENE.contains("500"));
+        // FLUX.3 names its references "image 1" and makes a new picture, not an edit of image 1.
+        assert!(!FLUX3_COMPOSE_PROMPT.contains("unchanged") && FLUX3_COMPOSE_PROMPT.contains("image 1") && !FLUX3_COMPOSE_PROMPT.contains("<image1>"));
+        assert_eq!(model_prompt(crate::config::FLUX3_KLEIN, PromptKind::Compose), Some(FLUX3_COMPOSE_PROMPT));
+        assert_eq!(model_prompt(crate::config::FLUX3_KLEIN, PromptKind::Edit), Some(FLUX3_EDIT_PROMPT));
     }
 
     #[test]

@@ -298,6 +298,8 @@ async fn run(args: Vec<String>) {
     let _ = tokio::task::spawn_blocking(move || {
         e.place_bundled_upscaler();
         e.place_bundled_watermark();
+        // Fork: the INT8 download or temporary file a conversion left behind (Moss-Frame).
+        qls_core::installer::remove_conversion_leftovers(&e.config().sdcpp_dir, qls_core::catalog::MOSS_FRAME_DOWNLOADS);
     })
     .await;
     // The original VAE or Q4_K model left behind when a busy server held it open during the update.
@@ -353,6 +355,7 @@ async fn run(args: Vec<String>) {
 
     let _ = engine.clear_private();
     engine.mac_bench.cancel();
+    engine.writer.stop();
     // Shutdown: stop sd-server unless the user wants it kept loaded.
     let cfg = engine.config();
     if !cfg.keep_server_running {
@@ -470,6 +473,10 @@ async fn lifecycle(state: Arc<AppState>) {
             tracing::info!("idle for {} min — unloading model (it loads again with the next job)", cfg.idle_unload_minutes);
             state.engine.server.stop().await;
             state.engine.emit_server();
+        }
+        // Fork: the Prompt+ writer (Gemma 4) after a Prompt+ review that made no image: two minutes.
+        if !busy && state.engine.writer.is_running() && state.engine.idle_for() > Duration::from_secs(120) {
+            state.engine.writer.stop();
         }
     }
 }

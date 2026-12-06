@@ -38,6 +38,7 @@ function ItemIcon({ it }: { it: InstallItem }) {
     case "downloading":
     case "verifying":
     case "extracting":
+    case "converting":
       return <Loader2 className="spin" size={16} />;
     default:
       return <Download size={16} style={{ opacity: 0.4 }} />;

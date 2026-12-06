@@ -172,6 +172,9 @@ export function layoutRatio(c: Pick<Composer, "aspect" | "resolution" | "customW
 }
 
 const outpaintInUse = (c: Composer) => !composing(c) && hasOutpaint(c.outpaint);
+/** Fork: areas with a text on the painted area: each text is that area's instruction, so Prompt+
+ * leaves them as written (it has no view of them; it invented edits, crates/qls-core/src/engine.rs). */
+export const regionsInUse = (c: Composer): boolean => maskInUse(c) && usableBoxes(c.mask!.areas).length > 0;
 
 /** Composer state -> stable service request. */
 export function buildRequest(c: Composer, parentId?: string | null): GenerationRequest {
@@ -204,7 +207,7 @@ export function buildRequest(c: Composer, parentId?: string | null): GenerationR
     client: "ui",
     parent_id: parentId ?? null,
     // A prompt Prompt+ wrote already is sent as it is, with the user's words kept beside it.
-    ...(reviewed ? { enhanced_from: c.enhancedFrom } : c.enhance ? { enhance: true, ...(c.enhanceDetail ? { enhance_detail: true } : {}) } : {}),
+    ...(reviewed ? { enhanced_from: c.enhancedFrom } : c.enhance && !regionsInUse(c) ? { enhance: true, ...(c.enhanceDetail ? { enhance_detail: true } : {}) } : {}),
     ...(layout ? { layout: usableBoxes(c.layout) } : {}),
   };
 }
@@ -215,7 +218,7 @@ export function buildRequest(c: Composer, parentId?: string | null): GenerationR
  * everything the prompt box makes: new images, edits, combines, coloured marks, a painted area
  * (crates/qls-core/src/enhancer.rs AREA_SYSTEM_PROMPT) and Expand (EXPAND_SYSTEM_PROMPT). */
 export function wantsPromptReview(c: Composer): boolean {
-  if (!c.enhance || c.enhancedFrom != null) return false;
+  if (!c.enhance || c.enhancedFrom != null || regionsInUse(c)) return false;
   if (!typedWords(c)) return !needsPrompt(c) && (maskInUse(c) || outpaintInUse(c));
   return c.enhanceReview;
 }
@@ -843,6 +846,8 @@ export function installItemText(i: InstallItem, bytesPerSec: number): string {
       return "Checking the file…";
     case "extracting":
       return "Extracting…";
+    case "converting":
+      return "Converting for this app (a minute or two)…";
     case "cancelled":
       return i.received ? `Paused at ${formatBytes(i.received)}; continues where it stopped` : "Cancelled";
     case "failed":
@@ -862,6 +867,8 @@ export function installItemShort(i: InstallItem): string {
       return "Checking";
     case "extracting":
       return "Extracting";
+    case "converting":
+      return "Converting";
     case "failed":
       return "Failed";
     case "cancelled":
@@ -873,10 +880,11 @@ export function installItemShort(i: InstallItem): string {
 
 /** What the installer is doing right now, for the progress panel. */
 export function installStep(items: InstallItem[]): string | null {
-  const it = items.find((i) => i.state === "downloading" || i.state === "verifying" || i.state === "extracting");
+  const it = items.find((i) => i.state === "downloading" || i.state === "verifying" || i.state === "extracting" || i.state === "converting");
   if (!it) return null;
   if (it.state === "verifying") return `Checking ${it.label}`;
   if (it.state === "extracting") return `Unpacking ${it.label}`;
+  if (it.state === "converting") return `Converting ${it.label}`;
   return `Downloading ${it.label}`;
 }
 

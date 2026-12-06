@@ -91,10 +91,36 @@ impl Download {
         std::iter::once(self.url).chain(self.fallback_urls.iter().copied())
     }
 
+    /// Fork: the downloaded file is converted into `dest` ([`crate::int8_gguf`]): the name it is
+    /// downloaded under (the URL's), next to `dest`. `size` and `sha256` are the download's.
+    pub fn converted_from(&self) -> Option<&'static str> {
+        CONVERTED.contains(&self.id).then(|| self.url.rsplit('/').next().unwrap_or(self.url))
+    }
+
+    /// Where the download itself is saved: `dest`, or the file a converted download is made from.
+    pub fn download_path(&self, sdcpp_dir: &Path) -> PathBuf {
+        let dest = self.path(sdcpp_dir);
+        match self.converted_from() {
+            Some(name) => dest.with_file_name(name),
+            None => dest,
+        }
+    }
+
+    /// Fork: the temporary file a conversion writes before it is renamed to `dest`.
+    pub fn convert_tmp_path(&self, sdcpp_dir: &Path) -> PathBuf {
+        let mut s = self.path(sdcpp_dir).into_os_string();
+        s.push(".converting");
+        PathBuf::from(s)
+    }
+
     /// Installed: a zip's files exist (an engine's folder also carries its release marker), or
     /// the file exists with the expected size. The hash is checked after every download; a
-    /// size match is enough for files already on disk.
+    /// size match is enough for files already on disk. A converted file only appears under its
+    /// name when its conversion is complete, so its presence is enough.
     pub fn is_present(&self, sdcpp_dir: &Path) -> bool {
+        if self.converted_from().is_some() {
+            return std::fs::metadata(self.path(sdcpp_dir)).map(|m| m.is_file() && m.len() > 0).unwrap_or(false);
+        }
         if self.is_zip() {
             let files = self.provides.iter().all(|f| join_rel(sdcpp_dir, f).is_file());
             return files && self.engine_tag.is_none_or(|t| self.installed_tag(sdcpp_dir).as_deref() == Some(t));
@@ -897,6 +923,37 @@ pub fn juggernaut_files(p: &Preset) -> Download {
 pub const JUGGERNAUT_DOWNLOADS: &[Download] = &[JUGGERNAUT_Q4_0, JUGGERNAUT_Q8_0];
 
 // ---------------------------------------------------------------------------------------
+// Fork: Moss-Frame 1.0 (JCMODEL), pinned from the Hugging Face API on 2026-12-05: a 4-step fine-tune of
+// MOSS-Image SFT, shipped only as a ComfyUI INT8 file. Its author allows free use (Reddit, 2026-12-05).
+// The INT8 file is downloaded, turned into a Q8_0 GGUF on the user's machine (int8_gguf.rs) and then
+// deleted; text encoder, tokenizer and VAE are MOSS-Image's.
+// ---------------------------------------------------------------------------------------
+
+pub const MOSS_FRAME_PAGE: &str = "https://huggingface.co/JCMODEL/Moss-Frame";
+
+/// Moss-Frame 1.0. `size` and `sha256` are the INT8 download's; `dest` is the GGUF made from it
+/// ([`Download::converted_from`]).
+pub const MOSS_FRAME: Download = Download {
+    id: "moss_frame_v1",
+    label: "Moss-Frame 1.0 (converted to Q8_0 after the download)",
+    kind: FileKind::Model,
+    url: "https://huggingface.co/JCMODEL/Moss-Frame/resolve/405304c71b10c31780dd1a35840d37f939a8982a/moss-frame-v1.0-int8-4step.safetensors",
+    fallback_urls: &[],
+    page: MOSS_FRAME_PAGE,
+    size: 5_413_693_208,
+    sha256: "2edc6024f8f5ef37b872516b75785090a6fdbd59298a1f9bceb848d9566646bd",
+    dest: "models/moss-frame/moss-frame-v1.0-Q8_0.gguf",
+    provides: &[],
+    engine_tag: None,
+};
+
+/// The Moss-Frame files the catalog knows (found by file name in [`profile_model_downloads`]).
+pub const MOSS_FRAME_DOWNLOADS: &[Download] = &[MOSS_FRAME];
+
+/// Downloads that are converted into their `dest` after the download (the INT8 file is deleted then).
+const CONVERTED: &[&str] = &[MOSS_FRAME.id];
+
+// ---------------------------------------------------------------------------------------
 // Fork: SenseNova U1.6 8B MoT (SenseNova), pinned from the Hugging Face API on 2026-11-29. Apache-2.0.
 // SenseNova's own GGUFs (the understanding and generation weights in one file, diffusers names); the
 // engine finds the model by `language_model.model.layers.0.self_attn.q_proj_mot_gen.weight` and
@@ -1298,6 +1355,148 @@ pub const ULTRASHARP: Download = Download {
     engine_tag: None,
 };
 
+/// Fork: the larger Prompt+ writer (Settings → General → Prompt+), opt-in. Gemma 4 12B wrote the best
+/// prompts in Kokon Modal's writer test (702 texts, every model and kind of Prompt+, 2026-12-04, RTX 3090,
+/// Windows 11): no rule broken against 10 for the built-in Qwen3-VL 8B/4B, and the only writer that
+/// read every painted area right; 72-80 tokens/s on CUDA, 10.9 GB of VRAM with its image projector.
+/// Kokon's engine writes only with Qwen3-VL, so Gemma runs in llama.cpp's own server, official builds.
+pub const LLAMA_TAG: &str = "b12994";
+const LLAMA_RELEASE: &str = "https://github.com/ggml-org/llama.cpp/releases/tag/b12994";
+/// Folder (under the stable-diffusion.cpp folder) of the writer's engine and model.
+pub const WRITER_DIR: &str = "prompt-writer";
+
+// Sizes and SHA-256 of the b12994 assets, hashed after download (2026-12-05).
+pub const LLAMA_WIN_CUDA: Download = Download {
+    id: "writer_engine_cuda",
+    label: "llama.cpp (CUDA)",
+    kind: FileKind::Engine,
+    url: "https://github.com/ggml-org/llama.cpp/releases/download/b12994/llama-b12994-bin-win-cuda-12.4-x64.zip",
+    fallback_urls: &[],
+    page: LLAMA_RELEASE,
+    size: 375_588_184,
+    sha256: "126c6cf7d95debfd542614fcc17b0753dabe2c85b1c25d8a66a77413e067bab4",
+    dest: "prompt-writer/llama-cuda/llama-b12994-bin-win-cuda-12.4-x64.zip",
+    provides: &["prompt-writer/llama-cuda/llama-server.exe", "prompt-writer/llama-cuda/ggml-cuda.dll", "prompt-writer/llama-cuda/mtmd.dll"],
+    engine_tag: Some(LLAMA_TAG),
+};
+
+/// CUDA 12.4 runtime for the CUDA build (NVIDIA redistributables, from the same release).
+pub const LLAMA_WIN_CUDART: Download = Download {
+    id: "writer_cuda_runtime",
+    label: "CUDA 12 runtime for llama.cpp",
+    kind: FileKind::Engine,
+    url: "https://github.com/ggml-org/llama.cpp/releases/download/b12994/cudart-llama-bin-win-cuda-12.4-x64.zip",
+    fallback_urls: &[],
+    page: LLAMA_RELEASE,
+    size: 391_443_627,
+    sha256: "8c79a9b226de4b3cacfd1f83d24f962d0773be79f1e7b75c6af4ded7e32ae1d6",
+    dest: "prompt-writer/llama-cuda/cudart-llama-bin-win-cuda-12.4-x64.zip",
+    provides: &["prompt-writer/llama-cuda/cudart64_12.dll", "prompt-writer/llama-cuda/cublas64_12.dll", "prompt-writer/llama-cuda/cublasLt64_12.dll"],
+    engine_tag: None,
+};
+
+pub const LLAMA_WIN_VULKAN: Download = Download {
+    id: "writer_engine_vulkan",
+    label: "llama.cpp (Vulkan)",
+    kind: FileKind::Engine,
+    url: "https://github.com/ggml-org/llama.cpp/releases/download/b12994/llama-b12994-bin-win-vulkan-x64.zip",
+    fallback_urls: &[],
+    page: LLAMA_RELEASE,
+    size: 38_597_387,
+    sha256: "6daa04a134478f33c2ea53fff10136ebcc20d372bbaab453f6ec7dc68e8b6361",
+    dest: "prompt-writer/llama-vulkan/llama-b12994-bin-win-vulkan-x64.zip",
+    provides: &["prompt-writer/llama-vulkan/llama-server.exe", "prompt-writer/llama-vulkan/ggml-vulkan.dll", "prompt-writer/llama-vulkan/mtmd.dll"],
+    engine_tag: Some(LLAMA_TAG),
+};
+
+/// Linux: llama.cpp publishes no CUDA build, so NVIDIA cards use the Vulkan one too.
+pub const LLAMA_LINUX_VULKAN: Download = Download {
+    id: "writer_engine_vulkan",
+    label: "llama.cpp (Vulkan)",
+    kind: FileKind::Engine,
+    url: "https://github.com/ggml-org/llama.cpp/releases/download/b12994/llama-b12994-bin-ubuntu-vulkan-x64.tar.gz",
+    fallback_urls: &[],
+    page: LLAMA_RELEASE,
+    size: 36_508_723,
+    sha256: "147b0ea4283bd75a1bce2a09fba0d8668527765812426befdf0aca80efcc42c2",
+    dest: "prompt-writer/llama-vulkan/llama-b12994-bin-ubuntu-vulkan-x64.tar.gz",
+    provides: &["prompt-writer/llama-vulkan/llama-b12994/llama-server", "prompt-writer/llama-vulkan/llama-b12994/libggml-vulkan.so"],
+    engine_tag: Some(LLAMA_TAG),
+};
+
+/// Apple Silicon (Metal).
+pub const LLAMA_MAC_METAL: Download = Download {
+    id: "writer_engine_metal",
+    label: "llama.cpp (Metal)",
+    kind: FileKind::Engine,
+    url: "https://github.com/ggml-org/llama.cpp/releases/download/b12994/llama-b12994-bin-macos-arm64.tar.gz",
+    fallback_urls: &[],
+    page: LLAMA_RELEASE,
+    size: 17_067_497,
+    sha256: "a77377f3fca27822741380d15297ae9373f5ae3c931f8a7509c1b2439f36e046",
+    dest: "prompt-writer/llama-metal/llama-b12994-bin-macos-arm64.tar.gz",
+    provides: &["prompt-writer/llama-metal/llama-b12994/llama-server", "prompt-writer/llama-metal/llama-b12994/libggml-metal.dylib"],
+    engine_tag: Some(LLAMA_TAG),
+};
+
+const GEMMA_PAGE: &str = "https://huggingface.co/unsloth/gemma-4-12b-it-GGUF";
+
+/// Gemma 4 12B instruct, Q4_K_M (Apache-2.0), pinned to the repository's revision of 2026-12-04.
+pub const GEMMA4_MODEL: Download = Download {
+    id: "writer_gemma4",
+    label: "Gemma 4 12B (Prompt+ writer)",
+    kind: FileKind::Model,
+    url: "https://huggingface.co/unsloth/gemma-4-12b-it-GGUF/resolve/fc034cfff751157913579611efad8462ac1be606/gemma-4-12b-it-Q4_K_M.gguf",
+    fallback_urls: &[],
+    page: GEMMA_PAGE,
+    size: 7_121_861_440,
+    sha256: "0a270ec9fe6b34f4a0d33992b6135117b484ebc4766ab76b51d4ae8c457e4c42",
+    dest: "prompt-writer/gemma-4-12b-it-Q4_K_M.gguf",
+    provides: &[],
+    engine_tag: None,
+};
+
+/// Gemma 4's image projector: it sees the images (edits, painted areas, Expand, references).
+pub const GEMMA4_MMPROJ: Download = Download {
+    id: "writer_gemma4_mmproj",
+    label: "Gemma 4 image projector",
+    kind: FileKind::Model,
+    url: "https://huggingface.co/unsloth/gemma-4-12b-it-GGUF/resolve/fc034cfff751157913579611efad8462ac1be606/mmproj-F16.gguf",
+    fallback_urls: &[],
+    page: GEMMA_PAGE,
+    size: 175_115_840,
+    sha256: "91f086971e56d7a7d8d39e271873fccdb49541bd259d6e02c401a4f1cb7a219e",
+    dest: "prompt-writer/gemma-4-mmproj-F16.gguf",
+    provides: &[],
+    engine_tag: None,
+};
+
+/// The llama.cpp build for this computer and engine choice: CUDA or Vulkan on Windows, Metal on a Mac,
+/// Vulkan on Linux.
+pub fn llama_downloads(backend: GpuBackend) -> Vec<Download> {
+    if cfg!(target_os = "macos") {
+        vec![LLAMA_MAC_METAL]
+    } else if cfg!(target_os = "linux") {
+        vec![LLAMA_LINUX_VULKAN]
+    } else if backend == GpuBackend::Cuda {
+        vec![LLAMA_WIN_CUDA, LLAMA_WIN_CUDART]
+    } else {
+        vec![LLAMA_WIN_VULKAN]
+    }
+}
+
+/// Everything the larger writer needs: its engine, then the model and its image projector.
+pub fn writer_downloads(backend: GpuBackend) -> Vec<Download> {
+    let mut v = llama_downloads(backend);
+    v.extend([GEMMA4_MODEL, GEMMA4_MMPROJ]);
+    v
+}
+
+/// `llama-server` of the build [`llama_downloads`] picks (its first file is the server).
+pub fn llama_server_exe(backend: GpuBackend, sdcpp_dir: &Path) -> PathBuf {
+    join_rel(sdcpp_dir, llama_downloads(backend)[0].provides[0])
+}
+
 /// Every upscaler model Kokon can install, in the order Settings lists them.
 pub const UPSCALER_DOWNLOADS: &[Download] = &[SUPERSCALE, UPSCALER, ULTRASHARP];
 
@@ -1453,7 +1652,7 @@ pub fn downloads_for(p: &Preset, backend: GpuBackend, sdcpp_dir: &Path) -> Vec<D
 pub fn profile_model_downloads(profile: &crate::config::ModelProfile) -> Vec<Download> {
     let qwen = [TURBO_Q4_K_M, TURBO_Q4_K, TURBO_F16, VAE, VAE_ORIGINAL, TEXT_ENCODER_Q4_K_M, TEXT_ENCODER_Q8_0, VISION_PROJECTOR];
     let official: Vec<Download> =
-        qwen.into_iter().chain(KREA2_DOWNLOADS.iter().copied()).chain(MOSS_DOWNLOADS.iter().copied()).chain(FLUX3_DOWNLOADS.iter().copied()).chain(FIBO2_DOWNLOADS.iter().copied()).chain(OMNI_DOWNLOADS.iter().copied()).chain(JUGGERNAUT_DOWNLOADS.iter().copied()).chain(SENSENOVA_DOWNLOADS.iter().copied()).chain(MINIMAX_H3_DOWNLOADS.iter().copied()).collect();
+        qwen.into_iter().chain(KREA2_DOWNLOADS.iter().copied()).chain(MOSS_DOWNLOADS.iter().copied()).chain(FLUX3_DOWNLOADS.iter().copied()).chain(FIBO2_DOWNLOADS.iter().copied()).chain(OMNI_DOWNLOADS.iter().copied()).chain(JUGGERNAUT_DOWNLOADS.iter().copied()).chain(MOSS_FRAME_DOWNLOADS.iter().copied()).chain(SENSENOVA_DOWNLOADS.iter().copied()).chain(MINIMAX_H3_DOWNLOADS.iter().copied()).collect();
     profile
         .files()
         .into_iter()
@@ -1835,5 +2034,31 @@ mod tests {
             assert_eq!(cfg.server_exe(), join_rel(dir.path(), ENGINE_METAL.provides[0]));
         }
         assert!(manual_download_hint(&ENGINE_VULKAN, dir.path()).contains("engine-vulkan"));
+    }
+
+    #[test]
+    fn prompt_writer_downloads_are_pinned_and_kept_together() {
+        for b in [GpuBackend::Cuda, GpuBackend::Vulkan, GpuBackend::Metal] {
+            let d = writer_downloads(b);
+            assert_eq!(d.last().map(|x| x.id), Some(GEMMA4_MMPROJ.id));
+            let engine = &d[0];
+            assert_eq!(engine.engine_tag, Some(LLAMA_TAG), "an engine of another release is replaced");
+            assert!(engine.url.contains(&format!("/download/{LLAMA_TAG}/")) && engine.file_name().contains(LLAMA_TAG));
+            for x in &d {
+                assert!(x.dest.starts_with(WRITER_DIR) && x.provides.iter().all(|p| p.starts_with(WRITER_DIR)), "{}", x.id);
+                assert_eq!(x.sha256.len(), 64);
+                // The archives are extracted next to their files.
+                if x.is_zip() {
+                    let dir = x.dest.rsplit_once('/').unwrap().0;
+                    assert!(x.provides.iter().all(|p| p.starts_with(dir)), "{}", x.id);
+                }
+            }
+            let exe = llama_server_exe(b, Path::new("/k"));
+            assert!(exe.ends_with(if cfg!(windows) || (!cfg!(target_os = "linux") && !cfg!(target_os = "macos")) { "llama-server.exe" } else { "llama-server" }));
+        }
+        // The model is pinned to a revision, not to `main`.
+        assert!(GEMMA4_MODEL.url.contains("/resolve/fc034cf") && GEMMA4_MMPROJ.url.contains("/resolve/fc034cf"));
+        // Windows' CUDA build and its runtime share one folder (the DLLs next to llama-server.exe).
+        assert_eq!(LLAMA_WIN_CUDA.dest.rsplit_once('/').unwrap().0, LLAMA_WIN_CUDART.dest.rsplit_once('/').unwrap().0);
     }
 }

@@ -12,6 +12,7 @@ import { LoraSettings } from "./LoraSettings";
 import { AiAgents } from "./AiAgents";
 import { RemoteAccess } from "./RemoteAccess";
 import { UpscalerControls } from "./Upscalers";
+import { PromptWriterControls } from "./PromptWriter";
 import { WHATS_NEW_VERSION } from "./WhatsNew";
 import { FORK_REPO_URL, UPSTREAM_AUTHOR, UPSTREAM_REPO_URL } from "../lib/fork";
 import { CATALOG_MODELS } from "../lib/models";
@@ -594,6 +595,13 @@ export function Settings() {
               <RepoCard />
               <SupportCard />
               <AiMarkingCard />
+              <div className="field-row">
+                <span>Invisible AI watermark</span>
+                <Switch on={cfg.aiWatermark !== false} onChange={(v) => set({ aiWatermark: v })} />
+              </div>
+              <span className="muted" style={{ marginTop: -10 }}>
+                On by default. In the EU, the AI Act (Art. 50) requires images made with AI to be marked in a machine-readable way, and this watermark is part of how Kokon Modal does it, so keep it on there. Turned off, new images still say in their file information that they were made with AI, but that is lost when the file is re-saved or captured as a screenshot.
+              </span>
               <PathField label="Save images to" value={cfg.outputDir} folder open onChange={(v) => set({ outputDir: v })} />
               <div className="field-row">
                 <span>A folder for each project</span>
@@ -668,10 +676,11 @@ export function Settings() {
 
               <h4 id="settings-prompt-plus" style={{ margin: "14px 0 0", fontSize: 14, fontWeight: 600, scrollMarginTop: 12 }}>Prompt+</h4>
               <span className="muted" style={{ marginTop: -8 }}>
-                With Prompt+ on (next to the prompt), the model's own language model rewrites your prompt before making the image, following these instructions. It
-                always writes in English. Its menu also lets you read and change the prompt before the image is made.
-                {textGeneration === false && " The inference engine in use cannot write prompts: Prompt+ appears with an engine that can."}
+                With Prompt+ on (next to the prompt), a language model rewrites your prompt before making the image, following these instructions: the model's own, or
+                Gemma 4 when it is on (below). It always writes in English. Its menu also lets you read and change the prompt before the image is made.
+                {textGeneration === false && cfg.promptPlusWriter !== "gemma4" && " The inference engine in use cannot write prompts: Prompt+ appears with an engine that can."}
               </span>
+              <PromptWriterControls value={cfg.promptPlusWriter ?? "builtin"} apply={(v) => applyNow({ promptPlusWriter: v })} />
               <div className="setting-card" style={{ alignItems: "flex-start" }}>
                 <span className="muted">
                   Kokon Modal was tested only with its built-in instructions. Your own can make results worse, or make the model answer with something that is not a prompt; Restore
