@@ -30,8 +30,13 @@
   - FLUX.3 Klein: its own edit and combine instructions, from Black Forest Labs' editing guides.
   - Painted areas: Prompt+ names only what is inside the area (it removed a whole person when the area cut
     through her lap).
-  - MiniMax H3 Image: new-image instructions from Mage.space's prompting guide for H3.
+  - MiniMax H3 Image: new-image instructions from Mage.space's prompting guide for H3, and faces in sharp focus
+    and evenly lit when people are in the picture, also with a film or vintage look (a test showed washed-out
+    faces with a vintage look otherwise).
   - Detailed mode writes 300–450 words.
+- **Fixed: areas with a text** (Edit → Areas). Remove and Change no longer blur the area, so the model can see
+  what to remove; Prompt+ leaves each area's text as you wrote it instead of inventing an edit, and no longer
+  fails with "Prompt+ could not write a prompt".
 - **MiniMax H3 Image licence (unchanged):** MiniMax's licence does not allow the model's use in the European
   Union, the United Kingdom, South Korea or the USA. Kokon Modal blocks nothing: read the
   [MiniMax H3 Image Community License](https://huggingface.co/MiniMaxAI/MiniMax-H3-Image/blob/main/LICENSE)
