@@ -1,0 +1,45 @@
+# Fork: publishes the face detector Kokon Modal's "Fix faces" pass downloads (catalog::FACE_DETECTOR):
+# face_yolov8s from Bingsu/adetailer (Apache-2.0), pinned by SHA-256, exported to ONNX (opset 12,
+# 640x640, output [1,5,8400]) with Ultralytics. Run by hand once; the asset's SHA-256 then goes into
+# the catalog. Not an app release: a prerelease with its own tag.
+name: Face detector asset
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag of the asset"
+        default: "assets-face-detector-1"
+
+permissions:
+  contents: write
+
+jobs:
+  export:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Export to ONNX
+        run: |
+          set -euo pipefail
+          pip install --no-cache-dir torch==2.5.1 --index-url https://download.pytorch.org/whl/cpu
+          pip install --no-cache-dir "ultralytics==8.3.40" "onnx>=1.18" onnxscript
+          curl -sL --fail -o face_yolov8s.pt https://huggingface.co/Bingsu/adetailer/resolve/main/face_yolov8s.pt
+          echo "c7237eff25787377de196961140ceaed324d859ee8de5a775d93d33a0e3fab78  face_yolov8s.pt" | sha256sum -c -
+          python -c "from ultralytics import YOLO; YOLO('face_yolov8s.pt').export(format='onnx', imgsz=640, opset=12, simplify=False, dynamic=False)"
+          python -c "import onnx; g=onnx.load('face_yolov8s.onnx').graph; s=[d.dim_value for d in g.output[0].type.tensor_type.shape.dim]; assert s==[1,5,8400], s"
+          sha256sum face_yolov8s.onnx | tee face_yolov8s.onnx.sha256
+          ls -l face_yolov8s.onnx
+          printf '%s\n' "face_yolov8s.onnx: face_yolov8s.pt from https://huggingface.co/Bingsu/adetailer (Apache-2.0)," \
+            "source SHA-256 c7237eff25787377de196961140ceaed324d859ee8de5a775d93d33a0e3fab78, exported to ONNX" \
+            "(opset 12, 640x640, output [1,5,8400]) with Ultralytics 8.3.40 for Kokon Modal's Fix faces pass." > NOTICE.txt
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "${{ inputs.tag }}" --repo "${{ github.repository }}" --prerelease --latest=false \
+            --title "Asset: face detector for Fix faces" \
+            --notes "Not an app release. The face detector Kokon Modal's Fix faces pass downloads: face_yolov8s from Bingsu/adetailer (Apache-2.0), exported to ONNX. SHA-256: $(cut -d' ' -f1 face_yolov8s.onnx.sha256)" \
+            face_yolov8s.onnx face_yolov8s.onnx.sha256 NOTICE.txt
