@@ -1187,6 +1187,15 @@ pub fn plan(req: &GenerationRequest, inputs: &PlanInputs, rec: &RecommendedSetti
             };
             // Auto renders at most the quality tier (enlarging larger outputs afterwards);
             // explicit sizes ask for the whole output.
+            let mut tier_area = tier_area;
+            // Fork: Fast on a large photo renders it at ~1 MP and enlarges it 2-3.5x, and small
+            // faces (several people) come back with smeared eyes (user report, 2026-12-07: edits of
+            // 3169x2113 and 3024x4032 photos rendered at 1280x864 and 896x1184). Above a 1.5x
+            // enlargement (per side) Auto renders at least at Balanced.
+            if req.resolution == ResolutionMode::Auto && quality == Quality::Fast && target.area() as f64 > rec.area_fast as f64 * 2.25 && rec.area_balanced > rec.area_fast {
+                tier_area = Some(rec.area_balanced);
+                notes.push("Rendered at Balanced instead of Fast: the photo is large, and at Fast small faces and fine detail would lose sharpness when it is enlarged.".into());
+            }
             let wanted = match req.resolution {
                 ResolutionMode::Auto => tier_area.unwrap().min(target.area().max(256 * 256)),
                 _ => target.area(),
@@ -1617,6 +1626,25 @@ mod tests {
         assert_eq!(p.cfg, 1.0, "official: edits run without CFG too");
     }
 
+    /// Fork: Fast on a large photo renders at Balanced instead (smeared eyes in group photos).
+    #[test]
+    fn fast_edits_of_large_photos_render_at_balanced() {
+        let fast = |w, h| {
+            let r = GenerationRequest { quality: Quality::Fast, ..req("replace the background with a studio") };
+            plan(&r, &inputs(&[(w, h)]), &rec()).unwrap()
+        };
+        let big = fast(3169, 2113);
+        assert!(big.content.area() as f64 > rec().area_fast as f64 * 1.5, "{:?}", big.content);
+        assert!(big.notes.iter().any(|n| n.contains("Balanced instead of Fast")), "{:?}", big.notes);
+        // A photo at most 1.5x larger per side keeps Fast.
+        let small = fast(1440, 960);
+        assert!(!small.notes.iter().any(|n| n.contains("Balanced instead")));
+        assert!(small.content.area() <= rec().area_fast + rec().area_fast / 10);
+        // Balanced and Quality, and explicit sizes, are as before.
+        let b = plan(&GenerationRequest { quality: Quality::Balanced, ..req("x") }, &inputs(&[(3169, 2113)]), &rec()).unwrap();
+        assert!(!b.notes.iter().any(|n| n.contains("instead of Fast")));
+    }
+
     #[test]
     fn near_budget_source_is_not_rescaled() {
         // Regression: a 1376x768 result (0.7% over the 1 MP Balanced budget) was shrunk by 0.4% and padded.
@@ -1709,8 +1737,8 @@ mod tests {
         r.quality = Quality::Fast;
         let p = plan(&r, &i, &rec()).unwrap();
         assert_eq!(p.mode, ResolvedMode::Edit);
-        assert_eq!(p.working, Size::new(1376, 768));
-        assert_eq!(p.references[0].canvas.canvas, p.working);
+        // Fork: Fast on a photo this large renders at Balanced (fast_edits_of_large_photos_render_at_balanced).
+        assert!(p.working.area() > rec().area_fast && p.working.area() as f64 <= rec().area_balanced as f64 * 1.05, "{:?}", p.working);
         assert_eq!(p.output, Size::new(5120, 2880));
         assert_eq!((p.steps, p.cfg), (8, 1.0));
         let esrgan = p.estimated_seconds;

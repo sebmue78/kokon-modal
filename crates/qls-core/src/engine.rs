@@ -1453,7 +1453,7 @@ impl Engine {
                 ResolvedMode::Inpaint | ResolvedMode::Outpaint if !plan.marks => {
                     let (plan2, images2, mask2) = (plan.clone(), images.clone(), mask.as_ref().map(|(m, _)| m.clone()));
                     let prompt = request.prompt.clone();
-                    let opts = pipeline::BackendOptions { server_vae_tile_size: cfg.server_vae_tile_size(), marks: marks.clone(), written: request.enhanced_from.is_some(), regions: Vec::new() };
+                    let opts = pipeline::BackendOptions { server_vae_tile_size: cfg.server_vae_tile_size(), marks: marks.clone(), written: request.enhanced_from.is_some(), regions: Vec::new(), keep_unchanged: false };
                     let prepared = tokio::task::spawn_blocking(move || pipeline::prepare(&plan2, &prompt, seed, &images2, mask2.as_ref(), &opts))
                         .await
                         .map_err(AppError::internal)??;
@@ -1531,7 +1531,7 @@ impl Engine {
             let written = request.enhanced_from.is_some();
             // Fork: Qwen-Image 2.1 changes all areas at once (the others got one pass per area above).
             let regions = if plan.qwen_prompts { request.regions.clone() } else { Vec::new() };
-            let opts = pipeline::BackendOptions { server_vae_tile_size: cfg.server_vae_tile_size(), marks: marks.clone(), written, regions };
+            let opts = pipeline::BackendOptions { server_vae_tile_size: cfg.server_vae_tile_size(), marks: marks.clone(), written, regions, keep_unchanged: cfg.keep_unchanged };
             let prepared = tokio::task::spawn_blocking(move || pipeline::prepare(&plan2, &prompt, seed, &images, mask_img.as_ref(), &opts))
                 .await
                 .map_err(AppError::internal)??;
@@ -1803,7 +1803,8 @@ impl Engine {
             }
             let (p, req3, inputs3, mask3, icc3, ws, enh3, loras3) = (post.clone(), request.clone(), inputs_meta.clone(), mask_rec.clone(), icc.clone(), workspace.clone(), enhanced.clone(), loras.clone());
             let rec = blocking(move || {
-                let final_img = pipeline::finish(content, &p)?;
+                let (final_img, kept) = pipeline::finish_noted(content, &p)?;
+                plan3.notes.extend(kept);
                 let duration_ms = duration_start.elapsed().as_millis() as u64;
                 let pipeline = (pipeline_rec != PipelineRecord::default()).then_some(pipeline_rec);
                 this.save_result(&final_img, &req3, &plan3, seed + i as i64, &inputs3, mask3.as_ref(), icc3.as_deref(), duration_ms, ws.as_deref(), i, pipeline, original.as_ref(), enh3, loras3)

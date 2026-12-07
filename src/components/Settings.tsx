@@ -5,7 +5,7 @@ import { api } from "../lib/api";
 import { AiMarkingCard } from "./AiCheck";
 import { native } from "../lib/native";
 import { inBrowser } from "../lib/platform";
-import { getState, openModelSetup, refreshStatus, setState, startTour, toastError, toastInfo, useStore } from "../lib/store";
+import { getState, openModelSetup, openModelTips, refreshStatus, setModelTips, setState, startTour, toastError, toastInfo, useStore } from "../lib/store";
 import { formatBytes, macBenchProgress } from "../lib/logic";
 import { setThemeChoice, themeChoice, type ThemeChoice } from "../lib/theme";
 import { LoraSettings } from "./LoraSettings";
@@ -421,6 +421,7 @@ export function Settings() {
     return t && TABS.includes(t) ? t : "general";
   });
   useEffect(() => setState({ settingsTab: null }), []);
+  const modelTips = useStore((s) => s.modelTips);
   const [cfg, setCfg] = useState<AppConfig | null>(null);
   // Opened on a section (e.g. Prompt+ instructions, from the Prompt+ menu): scrolled to once it is drawn.
   const focus = useRef(getState().settingsFocus);
@@ -608,6 +609,23 @@ export function Settings() {
                 <Switch on={!!cfg.projectFolders} onChange={(v) => set({ projectFolders: v })} />
               </div>
               <span className="muted" style={{ marginTop: -10 }}>New images go to a folder named after their project, with the date in the file name, instead of one folder per day. Images already saved stay where they are.</span>
+              <div className="field-row">
+                <span>Keep what an edit didn't change</span>
+                <Switch on={cfg.keepUnchanged !== false} onChange={(v) => set({ keepUnchanged: v })} />
+              </div>
+              <span className="muted" style={{ marginTop: -10 }}>
+                An edit of a whole photo redraws every pixel at the model's size. With this on, Kokon Modal puts your original back wherever the edit changed nothing, so faces and fine detail there stay as sharp as in your photo. Turn it off if an edit looks patchy at the edges of what changed.
+              </span>
+              <div className="field-row">
+                <span>Model tips</span>
+                <Switch on={modelTips} onChange={setModelTips} />
+              </div>
+              <span className="muted" style={{ marginTop: -10 }}>
+                Hover New image, Edit image, Paint area, Expand or Add image to see which model suits it best.{" "}
+                <button className="link-btn" onClick={() => openModelTips("new")}>
+                  Compare the models
+                </button>
+              </span>
               <div className="field">
                 <span>Appearance</span>
                 <Seg<ThemeChoice>

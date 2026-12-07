@@ -11,10 +11,11 @@ import { markFresh } from "../components/Cocoon";
 import { api, ApiError, setPrivateInputs, subscribe, urls } from "./api";
 import { sketchPng } from "./layout";
 import { activeLoras, layoutRatio, lorasFor, buildRequest, composing, emptyComposer, goneVersions, isGenericName, macEngineDefaultDue, needsPrompt, newKey, pageOutdated, persistentAdvanced, refFromGen, refFromInput, reviewRequest, stageFitsPreview, starPromptDue, timelineLinks, typedWords, undoTarget, versionLabels, wantsPromptReview, type CompareMode, type Composer, type Ref } from "./logic";
+import type { TipTask } from "./modelTips";
 import { keepLabsIn, labsChanged, labSources, loadLab, type LabStore } from "./layerDoc";
 import type { AppErrorBody, GenerationRecord, GenerationRequest, InputRecord, JobView, LoraItem, MacBenchState, ServerState, StatusResponse } from "./types";
 
-export type Overlay = null | "gallery" | "settings" | "inpaint" | "expand" | "layout" | "layers" | "welcome" | "whats-new" | "prompt-tips" | "shortcuts" | "ai-check";
+export type Overlay = null | "gallery" | "settings" | "inpaint" | "expand" | "layout" | "layers" | "welcome" | "whats-new" | "prompt-tips" | "shortcuts" | "ai-check" | "model-tips";
 
 export interface SessionItem {
   key: string;
@@ -72,6 +73,12 @@ export interface State {
   /** Last submitted prompt (Up arrow in an empty prompt brings it back). */
   lastPrompt: string;
   overlay: Overlay;
+  /** Fork: the task the "Which model?" overlay opens on (components/ModelTips.tsx). */
+  modelTipsTask: TipTask;
+  /** Fork: the hover cards with model tips on the composer's buttons (Settings → General). */
+  modelTips: boolean;
+  /** Fork: the model tips card on the empty stage was closed with its X. */
+  modelTipsPanelClosed: boolean;
   /** Where Paint area / Expand go back to when they close (the layers lab), else nothing. */
   overlayBack: Overlay;
   /** The upscaler comparison, shown over any overlay (Settings, the Advanced menu). */
@@ -444,6 +451,52 @@ async function hydrate(items: StoredItem[], projectId?: string): Promise<Session
   return out.filter((x): x is SessionItem => !!x);
 }
 
+// Fork: model tips are on unless turned off in Settings (this device).
+const TIPS_KEY = "kokon.modelTips";
+const loadModelTips = () => {
+  try {
+    return localStorage.getItem(TIPS_KEY) !== "off";
+  } catch {
+    return true;
+  }
+};
+
+const TIPS_PANEL_KEY = "kokon.modelTipsPanel";
+const loadPanelClosed = () => {
+  try {
+    return localStorage.getItem(TIPS_PANEL_KEY) === "closed";
+  } catch {
+    return false;
+  }
+};
+
+/** Fork: turns the model tips on or off (Settings → General); turned on, the card on the empty
+ * stage comes back too. */
+export function setModelTips(on: boolean) {
+  try {
+    localStorage.setItem(TIPS_KEY, on ? "on" : "off");
+    if (on) localStorage.removeItem(TIPS_PANEL_KEY);
+  } catch {
+    /* private mode: for this session only */
+  }
+  setState(on ? { modelTips: true, modelTipsPanelClosed: false } : { modelTips: false });
+}
+
+/** Fork: closes the model tips card on the empty stage, on this device. */
+export function closeModelTipsPanel() {
+  try {
+    localStorage.setItem(TIPS_PANEL_KEY, "closed");
+  } catch {
+    /* private mode: for this session only */
+  }
+  setState({ modelTipsPanelClosed: true });
+}
+
+/** Fork: the "Which model?" overlay, on `task`. */
+export function openModelTips(task: TipTask) {
+  setState({ overlay: "model-tips", modelTipsTask: task });
+}
+
 const loadSidebar = () => {
   // On a phone the sidebar's place is the library (PhoneApp.tsx): it opens there, on the projects.
   if (isNarrow()) return true;
@@ -469,6 +522,9 @@ let state: State = {
   composer: emptyComposer(loadPrefs()),
   lastPrompt: "",
   overlay: null,
+  modelTipsTask: "new",
+  modelTips: loadModelTips(),
+  modelTipsPanelClosed: loadPanelClosed(),
   overlayBack: null,
   compareUpscalers: false,
   toasts: [],

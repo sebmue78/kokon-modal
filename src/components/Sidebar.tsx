@@ -1,4 +1,5 @@
 import { Check, ChevronDown, Folder, FolderOpen, Images, ListChecks, PanelLeftClose, Pencil, Settings, SquarePen, Trash2, X } from "lucide-react";
+import { TipHover } from "./ModelTips";
 import { useEffect, useState } from "react";
 import { urls } from "../lib/api";
 import { dayGroup, projectTitle, timeAgo } from "../lib/logic";
@@ -173,9 +174,11 @@ export function Sidebar() {
         </IconButton>
       </div>
       <nav className="side-nav">
-        <button className={`side-item ${empty && !gallery ? "on" : ""}`} onClick={newProject}>
-          <SquarePen size={16} /> New image
-        </button>
+        <TipHover task="new" right>
+          <button className={`side-item ${empty && !gallery ? "on" : ""}`} onClick={newProject}>
+            <SquarePen size={16} /> New image
+          </button>
+        </TipHover>
         <button className={`side-item ${gallery ? "on" : ""}`} onClick={() => setState({ overlay: gallery ? null : "gallery" })}>
           <Images size={16} /> All images
         </button>

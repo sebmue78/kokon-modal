@@ -23,6 +23,7 @@ import { LutBar, LutButton, LutOverlay } from "./Lut";
 import { IconButton, Popover, useFit } from "./ui";
 import { Fullscreen, FullscreenButton, isTyping, ZoomImage, type ViewerNav } from "./Viewer";
 import { fileManager, inBrowser, shortcut, useNarrow } from "../lib/platform";
+import { NewImageTips } from "./ModelTips";
 import { PhoneActions, PhoneEmpty, Swipe } from "./PhoneStage";
 
 export const MODE_ICON: Record<Mode | "lut" | "layers", React.ReactNode> = {
@@ -1093,6 +1094,7 @@ export function Stage() {
     return (
       <div className={`stage ${phone ? "phone-stage" : ""}`}>
         {phone ? <PhoneEmpty /> : <Empty />}
+        {!phone && <NewImageTips />}
         <Timeline labels={labels} lab={lab} />
       </div>
     );

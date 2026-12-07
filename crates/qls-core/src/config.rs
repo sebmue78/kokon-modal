@@ -1034,6 +1034,10 @@ pub struct AppConfig {
     /// (Settings → General). It is part of the machine-readable marking the EU AI Act asks for (Art.
     /// 50(2)); a tester outside the EU asked to turn it off. Off, results keep their XMP marking.
     pub ai_watermark: bool,
+    /// Fork: an edit of a whole photo puts the original back wherever the result did not change
+    /// (imaging::keep_unchanged), so faces and detail the edit was not about stay as sharp as in the
+    /// photo instead of being redrawn at the model's size. On by default (Settings → General).
+    pub keep_unchanged: bool,
     /// Upscaler tile size in pixels; 0 = automatic (`planner::upscale_tile`).
     pub upscale_tile_size: u32,
     /// Share of the upscaler's result kept over a plain Lanczos enlargement (0..1; 1 = only
@@ -1114,6 +1118,7 @@ impl Default for AppConfig {
             upscaler_model: DEFAULT_UPSCALER.into(),
             prompt_plus_writer: PromptPlusWriter::Builtin,
             ai_watermark: true,
+            keep_unchanged: true,
             upscale_tile_size: 0,
             upscale_blend: 1.0,
             upscale_prescale: false,

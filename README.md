@@ -66,6 +66,10 @@ are downloaded the first time you choose them (the app asks first, then shows th
 > this before the download. Please read the licence and check whether you may use the model where you are.
 > Reports from users outside those territories are welcome.
 
+**Which model for what?** Hover New image, Edit image, Add image, Paint area or Expand in the app: a card shows the
+best models for that job, and "Compare all models" lists every model with its strengths, weak points, speed,
+download and licence (from Kokon Modal's tests, the makers and user reports; `src/lib/modelTips.ts`).
+
 Download sizes on a 24 GB card (smaller files are picked for smaller cards): Qwen-Image about
 12 GB, FLUX.3 about 12 GB, Fibo 2.0 Dev or Edit Turbo about 16 GB each, Krea 2 about 18 GB,
 MOSS-Image about 12 GB, Juggernaut Moss Turbo 5.7 GB after MOSS-Image (it uses MOSS-Image's text
