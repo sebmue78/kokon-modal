@@ -1160,6 +1160,13 @@ kbd { min-width: 22px; height: 22px; padding: 0 6px; border-radius: 6px; display
 .tip-anchor { position: relative; display: inline-flex; }
 .tip-card { position: absolute; bottom: calc(100% + 10px); left: 0; z-index: 40; width: 330px; padding: 12px 14px 10px; border-radius: 14px; background: var(--bg); box-shadow: var(--shadow); text-align: left; display: flex; flex-direction: column; gap: 8px; font-size: 12.5px; line-height: 1.4; color: var(--text); white-space: normal; animation: fade 0.18s ease-out both; cursor: default; }
 .tip-card.end { left: auto; right: 0; }
+.tip-card.right { left: calc(100% + 10px); bottom: auto; top: -6px; }
+.tip-card.right::after { top: 0; bottom: 0; left: -12px; right: auto; width: 12px; height: auto; }
+.side-nav .tip-anchor { display: flex; }
+.side-nav .tip-anchor > .side-item { flex: 1; }
+.stage-tips { position: absolute; top: 16px; right: 16px; z-index: 5; width: 340px; padding: 14px 16px 12px; border-radius: 16px; background: var(--bg); box-shadow: var(--shadow); display: flex; flex-direction: column; gap: 8px; font-size: 12.5px; line-height: 1.4; text-align: left; animation: rise 0.6s var(--ease) both; }
+.stage-tips-x { position: absolute; top: 8px; right: 8px; width: 28px; height: 28px; }
+.stage-tips .tip-title { padding-right: 26px; }
 .tip-card::after { content: ""; position: absolute; left: 0; right: 0; top: 100%; height: 12px; }
 .tip-what { margin: 0; color: var(--text-2); }
 .tip-title { display: flex; align-items: center; gap: 6px; font-weight: 600; }

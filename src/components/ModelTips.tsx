@@ -6,7 +6,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { MODEL_FACTS, SOURCE_LABEL, SOURCES, TASK_GUIDES, TIP_TASKS, currentNote, tipModelId, tipName, type Pick, type TipTask } from "../lib/modelTips";
 import { native } from "../lib/native";
 import { isNarrow } from "../lib/platform";
-import { openModelTips, setState, toastError, useStore } from "../lib/store";
+import { closeModelTipsPanel, openModelTips, setState, toastError, useStore } from "../lib/store";
 import { chooseModel } from "./ModelPicker";
 
 const OPEN_DELAY = 450;
@@ -15,7 +15,7 @@ const CLOSE_DELAY = 220;
 /** Shows the task's model tips over `children` after a short hover, or when it gets keyboard focus.
  * `what` is the button's own explanation (its tooltip before), shown first; `end` opens the card
  * towards the left, for buttons at the right edge. */
-export function TipHover({ task, what, end, children }: { task: TipTask; what?: string; end?: boolean; children: ReactNode }) {
+export function TipHover({ task, what, end, right, children }: { task: TipTask; what?: string; end?: boolean; right?: boolean; children: ReactNode }) {
   const on = useStore((s) => s.modelTips);
   const [open, setOpen] = useState(false);
   const timer = useRef<number | undefined>(undefined);
@@ -42,23 +42,32 @@ export function TipHover({ task, what, end, children }: { task: TipTask; what?: 
       onClick={() => later(false, 0)}
     >
       {children}
-      {open && <TipCard task={task} what={what} end={end} onLeave={() => setOpen(false)} />}
+      {open && <TipCard task={task} what={what} place={right ? "right" : end ? "end" : ""} onLeave={() => setOpen(false)} />}
     </span>
   );
 }
 
-function TipCard({ task, what, end, onLeave }: { task: TipTask; what?: string; end?: boolean; onLeave: () => void }) {
+function TipCard({ task, what, place, onLeave }: { task: TipTask; what?: string; place: string; onLeave: () => void }) {
+  return (
+    <div className={`tip-card ${place}`} role="tooltip" onClick={(e) => e.stopPropagation()}>
+      <TipContent task={task} what={what} count={3} onOpen={onLeave} />
+    </div>
+  );
+}
+
+/** The card's content: the task's best picks, a note on the model in use, the link to the overlay. */
+function TipContent({ task, what, count, onOpen }: { task: TipTask; what?: string; count: number; onOpen?: () => void }) {
   const g = TASK_GUIDES[task];
   const active = useStore((s) => s.status?.profile.id);
   const note = currentNote(task, active);
   return (
-    <div className={`tip-card ${end ? "end" : ""}`} role="tooltip" onClick={(e) => e.stopPropagation()}>
+    <>
       {what && <p className="tip-what">{what}</p>}
       <div className="tip-title">
         <Compass size={14} /> {g.title}
       </div>
       <ul className="tip-picks">
-        {g.picks.slice(0, 3).map((p) => (
+        {g.picks.slice(0, count).map((p) => (
           <li key={p.id}>
             <span className="tip-name">{tipName(p.id)}</span>
             <span className="tip-tag">{p.tag}</span>
@@ -70,13 +79,29 @@ function TipCard({ task, what, end, onLeave }: { task: TipTask; what?: string; e
       <button
         className="tip-more"
         onClick={() => {
-          onLeave();
+          onOpen?.();
           openModelTips(task);
         }}
       >
         Compare all {g.picks.length + g.cannot.length} models <ArrowRight size={13} />
       </button>
-    </div>
+    </>
+  );
+}
+
+/** On the empty stage (a new image): the tips for new images as a card of their own, closed with
+ * its X until model tips are turned on again in Settings. */
+export function NewImageTips() {
+  const on = useStore((s) => s.modelTips);
+  const closed = useStore((s) => s.modelTipsPanelClosed);
+  if (!on || closed || isNarrow()) return null;
+  return (
+    <aside className="stage-tips" aria-label="Which model for a new image?">
+      <button className="icon-btn stage-tips-x" onClick={closeModelTipsPanel} aria-label="Close the model tips" title="Close (turn them on again in Settings → General)">
+        <X size={15} />
+      </button>
+      <TipContent task="new" count={4} />
+    </aside>
   );
 }
 

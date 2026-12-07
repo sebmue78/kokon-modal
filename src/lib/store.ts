@@ -77,6 +77,8 @@ export interface State {
   modelTipsTask: TipTask;
   /** Fork: the hover cards with model tips on the composer's buttons (Settings → General). */
   modelTips: boolean;
+  /** Fork: the model tips card on the empty stage was closed with its X. */
+  modelTipsPanelClosed: boolean;
   /** Where Paint area / Expand go back to when they close (the layers lab), else nothing. */
   overlayBack: Overlay;
   /** The upscaler comparison, shown over any overlay (Settings, the Advanced menu). */
@@ -459,14 +461,35 @@ const loadModelTips = () => {
   }
 };
 
-/** Fork: turns the hover cards with model tips on or off (Settings → General). */
+const TIPS_PANEL_KEY = "kokon.modelTipsPanel";
+const loadPanelClosed = () => {
+  try {
+    return localStorage.getItem(TIPS_PANEL_KEY) === "closed";
+  } catch {
+    return false;
+  }
+};
+
+/** Fork: turns the model tips on or off (Settings → General); turned on, the card on the empty
+ * stage comes back too. */
 export function setModelTips(on: boolean) {
   try {
     localStorage.setItem(TIPS_KEY, on ? "on" : "off");
+    if (on) localStorage.removeItem(TIPS_PANEL_KEY);
   } catch {
     /* private mode: for this session only */
   }
-  setState({ modelTips: on });
+  setState(on ? { modelTips: true, modelTipsPanelClosed: false } : { modelTips: false });
+}
+
+/** Fork: closes the model tips card on the empty stage, on this device. */
+export function closeModelTipsPanel() {
+  try {
+    localStorage.setItem(TIPS_PANEL_KEY, "closed");
+  } catch {
+    /* private mode: for this session only */
+  }
+  setState({ modelTipsPanelClosed: true });
 }
 
 /** Fork: the "Which model?" overlay, on `task`. */
@@ -501,6 +524,7 @@ let state: State = {
   overlay: null,
   modelTipsTask: "new",
   modelTips: loadModelTips(),
+  modelTipsPanelClosed: loadPanelClosed(),
   overlayBack: null,
   compareUpscalers: false,
   toasts: [],
