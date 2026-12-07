@@ -356,6 +356,8 @@ export interface AppConfig {
   promptPlusWriter?: PromptPlusWriter;
   /** Fork: the invisible AI watermark in AI-made results (default on; part of the EU AI Act's marking). */
   aiWatermark?: boolean;
+  /** Fork: edits of a whole photo put the original back where nothing changed (default on). */
+  keepUnchanged?: boolean;
   /** Upscaler tile size in px; 0 = automatic (ESRGAN 128; MoSR 768, or 256 under 14 GB). */
   upscaleTileSize: number;
   /** Share of the upscaler's result kept over a Lanczos enlargement (0..1). */

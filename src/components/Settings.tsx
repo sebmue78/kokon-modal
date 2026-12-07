@@ -610,6 +610,13 @@ export function Settings() {
               </div>
               <span className="muted" style={{ marginTop: -10 }}>New images go to a folder named after their project, with the date in the file name, instead of one folder per day. Images already saved stay where they are.</span>
               <div className="field-row">
+                <span>Keep what an edit didn't change</span>
+                <Switch on={cfg.keepUnchanged !== false} onChange={(v) => set({ keepUnchanged: v })} />
+              </div>
+              <span className="muted" style={{ marginTop: -10 }}>
+                An edit of a whole photo redraws every pixel at the model's size. With this on, Kokon Modal puts your original back wherever the edit changed nothing, so faces and fine detail there stay as sharp as in your photo. Turn it off if an edit looks patchy at the edges of what changed.
+              </span>
+              <div className="field-row">
                 <span>Model tips</span>
                 <Switch on={modelTips} onChange={setModelTips} />
               </div>

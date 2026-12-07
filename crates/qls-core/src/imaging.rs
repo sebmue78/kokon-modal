@@ -1032,3 +1032,360 @@ mod tests {
         assert_eq!(e.code, ErrorCode::ImageDecode);
     }
 }
+
+/// Fork: what [`keep_unchanged`] did.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct KeptOriginal {
+    /// Share of the image (0..1) taken from the original.
+    pub kept: f32,
+}
+
+/// Side of the comparison images in [`keep_unchanged`]: coarse enough that the model's small
+/// shifts and noise vanish, fine enough to follow a person's outline.
+const KEEP_SIDE: u32 = 256;
+/// A pixel counts as changed above this difference (levels, the largest channel) on the blurred
+/// comparison images; a colour cast of a few levels stays below it.
+const KEEP_THRESHOLD: f32 = 20.0;
+/// Below this share of unchanged pixels the edit changed the whole picture (a new style, another
+/// season): the result stays as it is.
+const KEEP_MIN_SHARE: f32 = 0.15;
+
+/// Fork: an edit of a whole photo regenerates every pixel at the model's size, so faces and fine
+/// detail the edit was not about lose sharpness (above all after enlarging a large photo). This
+/// puts the original back wherever the result did not really change, with a soft edge, and takes
+/// the model's colour cast off the changed parts so they match. `result` and `original` have the
+/// same size. Returns None when the edit changed nearly everything (then `result` is untouched).
+pub fn keep_unchanged(result: &mut RgbaImage, original: &RgbaImage) -> Option<KeptOriginal> {
+    let (w, h) = result.dimensions();
+    if original.dimensions() != (w, h) || w < 16 || h < 16 {
+        return None;
+    }
+    // The model does not keep the photo's framing exactly: Qwen-Image 2.1 often zooms in by a few
+    // per cent and shifts it (2026-12-07, three edits of 3169x2113 and 3024x4032 photos). The
+    // original is first moved and scaled onto the result, or nothing is kept when no fit is found.
+    let fit = align(result, original)?;
+    let aligned;
+    let original = if fit.is_identity() {
+        original
+    } else {
+        aligned = warp(original, &fit, w, h);
+        &aligned
+    };
+    let scale = KEEP_SIDE as f32 / w.max(h) as f32;
+    let (sw, sh) = (((w as f32 * scale).round() as u32).max(8), ((h as f32 * scale).round() as u32).max(8));
+    let small = |img: &RgbaImage| -> Vec<[f32; 3]> {
+        let s = imageops::resize(img, sw, sh, FilterType::Triangle);
+        let mut px: Vec<[f32; 3]> = s.pixels().map(|p| [p[0] as f32, p[1] as f32, p[2] as f32]).collect();
+        for c in 0..3 {
+            let mut ch: Vec<f32> = px.iter().map(|p| p[c]).collect();
+            box_blur(&mut ch, sw as usize, sh as usize, 2);
+            px.iter_mut().zip(ch).for_each(|(p, v)| p[c] = v);
+        }
+        px
+    };
+    let (a, b) = (small(result), small(original));
+    // The model's overall colour cast, measured where the picture plainly did not change.
+    let mut shift = [0f32; 3];
+    let mut n = 0f32;
+    for (pa, pb) in a.iter().zip(&b) {
+        let d: [f32; 3] = [pa[0] - pb[0], pa[1] - pb[1], pa[2] - pb[2]];
+        if d.iter().all(|v| v.abs() < KEEP_THRESHOLD) {
+            (0..3).for_each(|c| shift[c] += d[c]);
+            n += 1.0;
+        }
+    }
+    if n > 0.0 {
+        shift.iter_mut().for_each(|s| *s = (*s / n).clamp(-24.0, 24.0));
+    }
+    let outside: Vec<bool> = imageops::resize(original, sw, sh, FilterType::Triangle).pixels().map(|p| p[3] < 250).collect();
+    let mut changed: Vec<f32> = a
+        .iter()
+        .zip(&b)
+        .zip(&outside)
+        .map(|((pa, pb), out)| if *out || (0..3).map(|c| (pa[c] - shift[c] - pb[c]).abs()).fold(0.0, f32::max) > KEEP_THRESHOLD { 1.0 } else { 0.0 })
+        .collect();
+    // Detail that went or came is a change too (a blurred background, added texture), which the
+    // coarse colour comparison above cannot see: compared at twice its size, where the model's own
+    // softness (rendered at ~1 MP and enlarged) hardly shows but a real blur clears all edges.
+    let (dw, dh) = (sw * 2, sh * 2);
+    let detail = |img: &RgbaImage| -> Vec<f32> {
+        let g = gray_small(img, dw, dh);
+        let (w2, h2) = (dw as usize, dh as usize);
+        let mut d: Vec<f32> = (0..w2 * h2)
+            .map(|i| {
+                let (x, y) = (i % w2, i / w2);
+                let dx = if x + 1 < w2 { (g[i + 1] - g[i]).abs() } else { 0.0 };
+                let dy = if y + 1 < h2 { (g[i + w2] - g[i]).abs() } else { 0.0 };
+                dx + dy
+            })
+            .collect();
+        box_blur(&mut d, w2, h2, 3);
+        d
+    };
+    let (dr, dor) = (detail(result), detail(original));
+    for y in 0..sh as usize {
+        for x in 0..sw as usize {
+            let lost_or_added = (0..2).flat_map(|j| (0..2).map(move |i| (2 * y + j) * dw as usize + 2 * x + i)).any(|k| {
+                let (r, o) = (dr[k], dor[k]);
+                (o > 4.0 && r < 0.4 * o) || (r > 4.0 && r > 2.5 * o)
+            });
+            if lost_or_added {
+                changed[y * sw as usize + x] = 1.0;
+            }
+        }
+    }
+    // Grow the changed parts (an edge or a shadow next to a changed thing changes too), then soften.
+    let grow = (sw.max(sh) / 64).max(2) as usize;
+    dilate_f32(&mut changed, sw as usize, sh as usize, grow);
+    box_blur(&mut changed, sw as usize, sh as usize, grow);
+    let kept = changed.iter().map(|v| 1.0 - v.clamp(0.0, 1.0)).sum::<f32>() / changed.len() as f32;
+    if kept < KEEP_MIN_SHARE {
+        return None;
+    }
+    let mask = GrayImage::from_raw(sw, sh, changed.iter().map(|v| (v.clamp(0.0, 1.0) * 255.0).round() as u8).collect())?;
+    let mask = imageops::resize(&mask, w, h, FilterType::Triangle);
+    for ((r, o), m) in result.pixels_mut().zip(original.pixels()).zip(mask.pixels()) {
+        // Outside the moved original (alpha 0) only the result has pixels.
+        let t = if o[3] == 0 { 1.0 } else { m[0] as f32 / 255.0 };
+        for c in 0..3 {
+            let fixed = (r[c] as f32 - shift[c]).clamp(0.0, 255.0);
+            r[c] = (o[c] as f32 * (1.0 - t) + fixed * t).round() as u8;
+        }
+    }
+    Some(KeptOriginal { kept })
+}
+
+/// Where a result pixel (x, y) lies in the original: `(s·x + tx, s·y + ty)`, in full-size pixels.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct Fit {
+    s: f32,
+    tx: f32,
+    ty: f32,
+}
+
+impl Fit {
+    fn is_identity(&self) -> bool {
+        (self.s - 1.0).abs() < 1e-4 && self.tx.abs() < 0.5 && self.ty.abs() < 0.5
+    }
+}
+
+fn gray_small(img: &RgbaImage, w: u32, h: u32) -> Vec<f32> {
+    imageops::resize(img, w, h, FilterType::Triangle).pixels().map(|p| 0.299 * p[0] as f32 + 0.587 * p[1] as f32 + 0.114 * p[2] as f32).collect()
+}
+
+/// Mean difference (each pixel's capped at 40, so changed parts weigh little) of `a` against `b`
+/// moved by `f` (small-image units), over the central 80 %.
+fn fit_cost(a: &[f32], b: &[f32], w: usize, h: usize, f: &Fit) -> f32 {
+    let (mut sum, mut n) = (0f32, 0f32);
+    for y in (h / 10)..(h - h / 10) {
+        for x in (w / 10)..(w - w / 10) {
+            let (ox, oy) = (f.s * x as f32 + f.tx, f.s * y as f32 + f.ty);
+            if ox < 0.0 || oy < 0.0 || ox > (w - 1) as f32 || oy > (h - 1) as f32 {
+                sum += 40.0;
+                n += 1.0;
+                continue;
+            }
+            let (x0, y0) = (ox as usize, oy as usize);
+            let (x1, y1) = ((x0 + 1).min(w - 1), (y0 + 1).min(h - 1));
+            let (fx, fy) = (ox - x0 as f32, oy - y0 as f32);
+            let v = b[y0 * w + x0] * (1.0 - fx) * (1.0 - fy) + b[y0 * w + x1] * fx * (1.0 - fy) + b[y1 * w + x0] * (1.0 - fx) * fy + b[y1 * w + x1] * fx * fy;
+            sum += (a[y * w + x] - v).abs().min(40.0);
+            n += 1.0;
+        }
+    }
+    sum / n
+}
+
+/// Finds how the original sits in the result (a zoom of up to ±12 % and a shift of up to 8 % of
+/// the size), coarse to fine on small grey images. None when even the best fit leaves most of the
+/// picture different (an edit that redrew everything).
+fn align(result: &RgbaImage, original: &RgbaImage) -> Option<Fit> {
+    let (w, h) = result.dimensions();
+    let mut best = Fit { s: 1.0, tx: 0.0, ty: 0.0 };
+    let mut best_cost = f32::MAX;
+    let mut level_scale = 0f32;
+    for (side, ds, dt, steps_s, steps_t) in [(96u32, 0.01f32, 1.0f32, 12i32, 8i32), (192, 0.0025, 0.5, 4, 3), (384, 0.001, 0.5, 3, 2)] {
+        let k = side as f32 / w.max(h) as f32;
+        let (sw, sh) = (((w as f32 * k).round() as usize).max(8), ((h as f32 * k).round() as usize).max(8));
+        let a = gray_small(result, sw as u32, sh as u32);
+        let b = gray_small(original, sw as u32, sh as u32);
+        // Carry the previous level's fit over to this level's pixels.
+        let carry = if level_scale > 0.0 { k / level_scale } else { 1.0 };
+        let center = Fit { s: best.s, tx: best.tx * carry, ty: best.ty * carry };
+        let max_t = if level_scale == 0.0 { (sw.max(sh) as f32 * 0.08).round() as i32 } else { steps_t };
+        let mut lvl_best = center;
+        let mut lvl_cost = f32::MAX;
+        for i in -steps_s..=steps_s {
+            let s = center.s + i as f32 * ds;
+            // A zoom about the centre moves the corner: start the shift search from there.
+            let (cx, cy) = (sw as f32 / 2.0 * (1.0 - s) + center.tx - sw as f32 / 2.0 * (1.0 - center.s), sh as f32 / 2.0 * (1.0 - s) + center.ty - sh as f32 / 2.0 * (1.0 - center.s));
+            let tsteps = if level_scale == 0.0 { max_t } else { steps_t };
+            for jy in -tsteps..=tsteps {
+                for jx in -tsteps..=tsteps {
+                    let f = Fit { s, tx: cx + jx as f32 * dt, ty: cy + jy as f32 * dt };
+                    let c = fit_cost(&a, &b, sw, sh, &f);
+                    if c < lvl_cost {
+                        lvl_cost = c;
+                        lvl_best = f;
+                    }
+                }
+            }
+        }
+        best = lvl_best;
+        best_cost = lvl_cost;
+        level_scale = k;
+        // The photo's own framing when it fits about as well: no resampling of the original.
+        let ident = fit_cost(&a, &b, sw, sh, &Fit { s: 1.0, tx: 0.0, ty: 0.0 });
+        if ident <= best_cost * 1.05 + 0.2 {
+            best = Fit { s: 1.0, tx: 0.0, ty: 0.0 };
+            best_cost = ident;
+        }
+    }
+    // Most pixels still differ by more than the threshold on average: no usable fit.
+    if best_cost > KEEP_THRESHOLD {
+        return None;
+    }
+    Some(Fit { s: best.s, tx: best.tx / level_scale, ty: best.ty / level_scale })
+}
+
+/// The original moved onto the result's pixels (bilinear); alpha 0 where it has no pixel.
+fn warp(original: &RgbaImage, f: &Fit, w: u32, h: u32) -> RgbaImage {
+    let (ow, oh) = (original.width() as f32, original.height() as f32);
+    RgbaImage::from_fn(w, h, |x, y| {
+        let (ox, oy) = (f.s * x as f32 + f.tx, f.s * y as f32 + f.ty);
+        if ox < 0.0 || oy < 0.0 || ox > ow - 1.0 || oy > oh - 1.0 {
+            return image::Rgba([0, 0, 0, 0]);
+        }
+        let (x0, y0) = (ox as u32, oy as u32);
+        let (x1, y1) = ((x0 + 1).min(original.width() - 1), (y0 + 1).min(original.height() - 1));
+        let (fx, fy) = (ox - x0 as f32, oy - y0 as f32);
+        let (p00, p10, p01, p11) = (original.get_pixel(x0, y0), original.get_pixel(x1, y0), original.get_pixel(x0, y1), original.get_pixel(x1, y1));
+        let mut out = [0u8; 4];
+        for c in 0..3 {
+            out[c] = (p00[c] as f32 * (1.0 - fx) * (1.0 - fy) + p10[c] as f32 * fx * (1.0 - fy) + p01[c] as f32 * (1.0 - fx) * fy + p11[c] as f32 * fx * fy).round() as u8;
+        }
+        out[3] = 255;
+        image::Rgba(out)
+    })
+}
+
+/// Box blur of radius `r`, three passes (close to a Gaussian), in place.
+fn box_blur(v: &mut [f32], w: usize, h: usize, r: usize) {
+    let mut tmp = vec![0f32; v.len()];
+    for _ in 0..3 {
+        for y in 0..h {
+            for x in 0..w {
+                let (x0, x1) = (x.saturating_sub(r), (x + r).min(w - 1));
+                tmp[y * w + x] = (x0..=x1).map(|i| v[y * w + i]).sum::<f32>() / (x1 - x0 + 1) as f32;
+            }
+        }
+        for y in 0..h {
+            for x in 0..w {
+                let (y0, y1) = (y.saturating_sub(r), (y + r).min(h - 1));
+                v[y * w + x] = (y0..=y1).map(|j| tmp[j * w + x]).sum::<f32>() / (y1 - y0 + 1) as f32;
+            }
+        }
+    }
+}
+
+/// Grows the non-zero parts by `r` (a square), in place.
+fn dilate_f32(v: &mut [f32], w: usize, h: usize, r: usize) {
+    let src = v.to_vec();
+    for y in 0..h {
+        for x in 0..w {
+            let (x0, x1, y0, y1) = (x.saturating_sub(r), (x + r).min(w - 1), y.saturating_sub(r), (y + r).min(h - 1));
+            v[y * w + x] = (y0..=y1).flat_map(|j| (x0..=x1).map(move |i| (i, j))).map(|(i, j)| src[j * w + i]).fold(0.0, f32::max);
+        }
+    }
+}
+
+#[cfg(test)]
+mod keep_tests {
+    use super::*;
+
+    fn photo(w: u32, h: u32) -> RgbaImage {
+        // Patches of 12 px, like the coarse content of a photo (a pattern that changes every pixel
+        // would be all detail, and the model's softness would count as a change).
+        RgbaImage::from_fn(w, h, |x, y| {
+            let (u, v) = (x / 12, y / 12);
+            image::Rgba([((u * 37 + v * 11) % 200) as u8 + 20, ((u * 13 + v * 29) % 180) as u8 + 30, ((u ^ v) * 7 % 150) as u8 + 50, 255])
+        })
+    }
+
+    #[test]
+    fn a_local_edit_keeps_the_rest_of_the_original() {
+        let original = photo(1200, 800);
+        // The model's result: everything a little soft and warmer, and a new red block on the left.
+        let mut result = imageops::blur(&original, 1.5);
+        for p in result.pixels_mut() {
+            p[0] = p[0].saturating_add(6);
+        }
+        for y in 300..500 {
+            for x in 100..400 {
+                result.put_pixel(x, y, image::Rgba([230, 20, 20, 255]));
+            }
+        }
+        let k = keep_unchanged(&mut result, &original).expect("a local edit");
+        assert!(k.kept > 0.7 && k.kept < 0.97, "{k:?}");
+        // Far from the edit: the original's own pixels, sharp.
+        assert_eq!(result.get_pixel(1000, 700), original.get_pixel(1000, 700));
+        // The edit itself stays (its red, without the warm cast measured elsewhere).
+        let p = result.get_pixel(250, 400);
+        assert!(p[0] > 210 && p[1] < 40, "{p:?}");
+    }
+
+    /// The model zoomed in by 3 % and moved the picture: the original is fitted onto it first.
+    #[test]
+    fn a_zoomed_result_is_matched_before_the_original_comes_back() {
+        let original = imageops::blur(&photo(1200, 800), 1.0);
+        let fit = Fit { s: 0.97, tx: 30.0, ty: 14.0 };
+        let mut result = warp(&original, &fit, 1200, 800);
+        for p in result.pixels_mut() {
+            p[3] = 255;
+        }
+        for y in 500..700 {
+            for x in 800..1100 {
+                result.put_pixel(x, y, image::Rgba([20, 200, 40, 255]));
+            }
+        }
+        let found = align(&result, &original).expect("a fit");
+        assert!((found.s - 0.97).abs() < 0.004 && (found.tx - 30.0).abs() < 4.0 && (found.ty - 14.0).abs() < 4.0, "{found:?}");
+        let expected = result.get_pixel(300, 300).0;
+        let k = keep_unchanged(&mut result, &original).expect("kept");
+        assert!(k.kept > 0.6, "{k:?}");
+        let got = result.get_pixel(300, 300).0;
+        assert!((0..3).all(|c| (got[c] as i32 - expected[c] as i32).abs() <= 6), "{got:?} {expected:?}");
+        assert_eq!(result.get_pixel(950, 600).0, [20, 200, 40, 255], "the edit stays");
+    }
+
+    /// A blurred background has the same colours at a coarse size: its lost detail marks it changed.
+    #[test]
+    fn a_blurred_area_counts_as_changed() {
+        let original = RgbaImage::from_fn(800, 800, |x, y| {
+            let v = if (x / 6 + y / 6) % 2 == 0 { 40 } else { 220 };
+            image::Rgba([v, v, v, 255])
+        });
+        let mut result = original.clone();
+        let blurred = imageops::blur(&original, 8.0);
+        for y in 0..800 {
+            for x in 0..400 {
+                result.put_pixel(x, y, *blurred.get_pixel(x, y));
+            }
+        }
+        let k = keep_unchanged(&mut result, &original).expect("half kept");
+        assert!(k.kept < 0.6, "{k:?}");
+        assert_eq!(result.get_pixel(100, 400), blurred.get_pixel(100, 400), "the blur stays");
+        assert_eq!(result.get_pixel(700, 400), original.get_pixel(700, 400));
+    }
+
+    #[test]
+    fn a_whole_picture_edit_stays_as_it_is() {
+        let original = photo(600, 600);
+        let mut result = RgbaImage::from_fn(600, 600, |x, y| image::Rgba([(y % 256) as u8, (x % 256) as u8, 128, 255]));
+        let before = result.clone();
+        assert!(keep_unchanged(&mut result, &original).is_none());
+        assert_eq!(result, before);
+        assert!(keep_unchanged(&mut photo(10, 10), &photo(10, 10)).is_none(), "too small");
+        assert!(keep_unchanged(&mut photo(100, 80), &photo(80, 100)).is_none(), "other size");
+    }
+}

@@ -27,11 +27,14 @@ pub struct BackendOptions {
     /// The prompt was written by Prompt+ (reviewed in the box: `enhanced_from`): for a painted
     /// area it is a whole instruction, sent in [`written_inpaint_prompt`].
     pub written: bool,
+    /// Fork: an edit of one photo at its own size puts the original back where the result did not
+    /// change (`AppConfig::keep_unchanged`, [`imaging::keep_unchanged`]).
+    pub keep_unchanged: bool,
 }
 
 impl Default for BackendOptions {
     fn default() -> Self {
-        Self { server_vae_tile_size: 0, marks: None, written: false, regions: Vec::new() }
+        Self { server_vae_tile_size: 0, marks: None, written: false, regions: Vec::new(), keep_unchanged: false }
     }
 }
 
@@ -110,6 +113,9 @@ fn for_enhancer(img: &RgbaImage) -> RgbaImage {
 
 pub enum PostKind {
     Plain,
+    /// Fork: an edit of one photo delivered at its own size: the original comes back where the
+    /// edit changed nothing ([`imaging::keep_unchanged`]).
+    Edit { source: RgbaImage },
     /// `regen`: where the model regenerated pixels that are pasted back at 0 (region size),
     /// the band that measures its colour cast; None skips the colour match.
     Inpaint { source: RgbaImage, region: Rect, blend: GrayImage, regen: Option<GrayImage> },
@@ -410,6 +416,10 @@ pub fn prepare(plan: &Plan, prompt: &str, seed: i64, images: &[LoadedImage], mas
             if let Some(s) = plan.strength {
                 req.strength = Some(s);
             }
+            let src = &images[0].pixels;
+            if opts.keep_unchanged && plan.mode == ResolvedMode::Edit && images.len() == 1 && !keep_alpha && plan.output == Size::new(src.width(), src.height()) {
+                kind = PostKind::Edit { source: src.clone() };
+            }
         }
         ResolvedMode::Inpaint => {
             need_images(1)?;
@@ -650,7 +660,7 @@ pub fn crop_content(raw: RgbaImage, post: &PostProcess) -> RgbaImage {
 /// are generated near native size and keep the plain path.
 pub fn enlarge_target(post: &PostProcess) -> Option<Size> {
     match &post.kind {
-        PostKind::Plain => Some(post.output),
+        PostKind::Plain | PostKind::Edit { .. } => Some(post.output),
         PostKind::Outpaint { .. } => post.outpaint.map(|o| o.final_size),
         PostKind::Inpaint { .. } => None,
     }
@@ -659,8 +669,24 @@ pub fn enlarge_target(post: &PostProcess) -> Option<Size> {
 /// Step 3: resize (now usually *down* from an ESRGAN result) and composite. `content`
 /// is the output of [`crop_content`], optionally enlarged in between.
 pub fn finish(content: RgbaImage, post: &PostProcess) -> AppResult<RgbaImage> {
+    finish_noted(content, post).map(|(img, _)| img)
+}
+
+/// [`finish`], with a note for the record when an edit kept parts of the original.
+pub fn finish_noted(content: RgbaImage, post: &PostProcess) -> AppResult<(RgbaImage, Option<String>)> {
+    if let PostKind::Edit { source } = &post.kind {
+        let mut out = imaging::resize(&content, post.output.width, post.output.height);
+        let note = imaging::keep_unchanged(&mut out, source).map(|k| {
+            format!("Kept the original where the edit changed nothing (about {}% of the photo), so faces and fine detail there stay sharp.", (k.kept * 100.0).round())
+        });
+        return Ok((out, note));
+    }
+    Ok((finish_plain(content, post)?, None))
+}
+
+fn finish_plain(content: RgbaImage, post: &PostProcess) -> AppResult<RgbaImage> {
     Ok(match &post.kind {
-        PostKind::Plain => imaging::resize(&content, post.output.width, post.output.height),
+        PostKind::Plain | PostKind::Edit { .. } => imaging::resize(&content, post.output.width, post.output.height),
         PostKind::Inpaint { source, region, blend, regen } => {
             let mut patch = imaging::resize(&content, region.width, region.height);
             // The model's colour cast, measured just outside the pasted area, comes off the patch.
@@ -1015,6 +1041,32 @@ mod tests {
         let r = GenerationRequest { mode: Mode::Upscale, upscale: Some(UpscaleSpec { width: Some(5120), ..Default::default() }), ..Default::default() };
         let p = plan(&r, &env(vec![img.size()]), &RecommendedSettings::default()).unwrap();
         assert!(prepare(&p, "", 9, std::slice::from_ref(&img), None, &esrgan_opts()).is_err(), "the upscaler model only");
+    }
+
+    /// Fork: an edit of one photo at its own size keeps the original where nothing changed.
+    #[test]
+    fn edits_keep_the_unchanged_original_when_asked() {
+        let img = photo(2400, 1600);
+        let r = GenerationRequest { prompt: "replace the sky with a sunset".into(), preserve_dimensions: true, ..Default::default() };
+        let p = plan(&r, &env(vec![img.size()]), &RecommendedSettings::default()).unwrap();
+        let on = BackendOptions { keep_unchanged: true, ..esrgan_opts() };
+        let j = prepare(&p, &r.prompt, 1, std::slice::from_ref(&img), None, &on).unwrap();
+        assert!(matches!(j.post.kind, PostKind::Edit { .. }));
+        assert_eq!(enlarge_target(&j.post), Some(p.output));
+        // The model's result: the photo itself, softer; one corner changed.
+        let mut content = imaging::resize(&img.pixels, p.content.width, p.content.height);
+        for y in 0..p.content.height / 3 {
+            for x in 0..p.content.width / 3 {
+                content.put_pixel(x, y, image::Rgba([250, 120, 40, 255]));
+            }
+        }
+        let (out, note) = finish_noted(content, &j.post).unwrap();
+        assert_eq!(out.dimensions(), (2400, 1600));
+        assert!(note.is_some_and(|n| n.contains("Kept the original")));
+        assert_eq!(out.get_pixel(2200, 1500), img.pixels.get_pixel(2200, 1500), "the original's own pixel");
+        // Off (the default of the options), or combining images: as before.
+        let j = prepare(&p, &r.prompt, 1, std::slice::from_ref(&img), None, &esrgan_opts()).unwrap();
+        assert!(matches!(j.post.kind, PostKind::Plain));
     }
 
     #[test]

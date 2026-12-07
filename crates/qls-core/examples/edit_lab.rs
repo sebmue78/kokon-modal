@@ -77,7 +77,7 @@ fn main() {
                 match &mut j.post.kind {
                     pipeline::PostKind::Inpaint { regen, .. } => *regen = None,
                     pipeline::PostKind::Outpaint { match_colors, .. } => *match_colors = false,
-                    pipeline::PostKind::Plain => {}
+                    pipeline::PostKind::Plain | pipeline::PostKind::Edit { .. } => {}
                 }
             }
             let raw = image::open(&a[2]).unwrap().to_rgba8();
