@@ -1038,6 +1038,9 @@ pub struct AppConfig {
     /// (imaging::keep_unchanged), so faces and detail the edit was not about stay as sharp as in the
     /// photo instead of being redrawn at the model's size. On by default (Settings → General).
     pub keep_unchanged: bool,
+    /// Fork: Fix faces (like ADetailer): after an image is made, faces the model drew small get a pass
+    /// of their own at the model's size (face.rs, engine.rs). On by default (Settings → General).
+    pub fix_faces: bool,
     /// Upscaler tile size in pixels; 0 = automatic (`planner::upscale_tile`).
     pub upscale_tile_size: u32,
     /// Share of the upscaler's result kept over a plain Lanczos enlargement (0..1; 1 = only
@@ -1119,6 +1122,7 @@ impl Default for AppConfig {
             prompt_plus_writer: PromptPlusWriter::Builtin,
             ai_watermark: true,
             keep_unchanged: true,
+            fix_faces: true,
             upscale_tile_size: 0,
             upscale_blend: 1.0,
             upscale_prescale: false,

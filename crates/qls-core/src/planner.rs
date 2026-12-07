@@ -314,6 +314,10 @@ pub struct GenerationRequest {
     /// 1). They are inside `mask`, which also holds any brushed rest (changed by `prompt`).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub regions: Vec<crate::layout::LayoutBox>,
+    /// Fork: an internal pass of Fix faces (engine.rs): the painted area is one face, cut out with a
+    /// little context and drawn at the model's size, as ADetailer does. Never sent by clients.
+    #[serde(default, skip)]
+    pub face_detail: bool,
     /// Inpaint only: coloured marks drawn by the user, an image source the mask's size (transparent
     /// where nothing is drawn). The model's only reference is the region with the marks drawn on,
     /// and the prompt names what goes at each colour; no guide image (see pipeline).
@@ -819,6 +823,9 @@ pub const INPAINT_GUIDE_AREA: f64 = 0.25;
 /// [`INPAINT_MIN_AREA`]): enlarging a small image to the quality tier costs time, and the extra
 /// pixels are thrown away when the patch is shrunk back (1024² painted at 1888²: ~40 s vs ~15 s).
 pub const INPAINT_MAX_ENLARGE: f64 = 1.5;
+/// Fork: side of the area Fix faces paints around a face, in face sizes (ADetailer pads a face by
+/// about a third on each side; a little more lets the model see the hair and neck it continues).
+pub const FACE_CONTEXT: f64 = 2.2;
 /// Smallest inpaint canvas: the model's own ~1 MP, below which it does worse.
 pub const INPAINT_MIN_AREA: u64 = 1024 * 1024;
 
@@ -1248,10 +1255,13 @@ pub fn plan(req: &GenerationRequest, inputs: &PlanInputs, rec: &RecommendedSetti
             let image1_share = if wanted > ref_cap.saturating_add(ref_cap / 10) { ref_cap as f64 / wanted as f64 } else { 1.0 };
             let area = cap_for_refs(wanted, image1_share + guide_share, &mut notes);
             // At least the working size of context around the mask, so the model sees the scene.
-            let min_ctx = (area as f64).sqrt() as u32;
+            // Fork: Fix faces cuts out the face with about its own size around it instead, and draws
+            // that at the model's size (a 60 px face at ~1 MP), as ADetailer does.
+            let min_ctx = if req.face_detail { (bbox.width.max(bbox.height) as f64 * FACE_CONTEXT) as u32 } else { (area as f64).sqrt() as u32 };
             let region = geometry::inpaint_region(src, bbox, min_ctx, 0.55);
-            let paint_area = area.min(((region.area() as f64 * INPAINT_MAX_ENLARGE) as u64).max(INPAINT_MIN_AREA));
-            let l = CanvasLimits { upscale_to_area: Some(paint_area), max_upscale: 4.0, ..limits(paint_area, rec) };
+            let paint_area = if req.face_detail { area.min(rec.area_fast.max(INPAINT_MIN_AREA)) } else { area.min(((region.area() as f64 * INPAINT_MAX_ENLARGE) as u64).max(INPAINT_MIN_AREA)) };
+            let max_upscale = if req.face_detail { 12.0 } else { 4.0 };
+            let l = CanvasLimits { upscale_to_area: Some(paint_area), max_upscale, ..limits(paint_area, rec) };
             working = plan_working_canvas(region.size(), &l);
             if region.size() != src {
                 notes.push(format!("Focused on a {}×{} area around the mask.", region.width, region.height));
@@ -1627,6 +1637,21 @@ mod tests {
     }
 
     /// Fork: Fast on a large photo renders at Balanced instead (smeared eyes in group photos).
+    #[test]
+    fn a_face_pass_draws_the_face_up_close() {
+        let mut r = GenerationRequest { mode: Mode::Inpaint, images: vec!["input:a".into()], mask: Some("input:m".into()), face_detail: true, ..req("redraw the face") };
+        r.advanced.strength = Some(0.45);
+        let mut i = inputs(&[(3000, 2000)]);
+        // A 60 px face in a group photo.
+        i.mask = Some((Size::new(3000, 2000), Some(Rect::new(1500, 900, 60, 70)), 0.001));
+        let p = plan(&r, &i, &rec()).unwrap();
+        assert_eq!(p.mode, ResolvedMode::Inpaint);
+        let region = p.inpaint_region.expect("a crop around the face");
+        assert!(region.width <= 400 && region.height <= 400, "a tight crop: {region:?}");
+        assert!(p.working.area() as f64 > rec().area_fast as f64 * 0.7, "drawn at the model's size: {:?}", p.working);
+        assert_eq!(p.strength, Some(0.45));
+    }
+
     #[test]
     fn fast_edits_of_large_photos_render_at_balanced() {
         let fast = |w, h| {

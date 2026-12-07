@@ -1286,6 +1286,23 @@ pub const UPSCALER: Download = Download {
     engine_tag: None,
 };
 
+/// Fork: face_yolov8s by Bingsu (Apache-2.0, huggingface.co/Bingsu/adetailer), the face finder of
+/// Fix faces (face.rs), exported to ONNX by the face-detector-asset workflow (opset 12, 640x640) and
+/// published on our releases. Fetched the first time Fix faces runs.
+pub const FACE_DETECTOR: Download = Download {
+    id: "face_detector",
+    label: "Face finder (Fix faces)",
+    kind: FileKind::Model,
+    url: "https://github.com/sebmue78/kokon-modal/releases/download/assets-face-detector-1/face_yolov8s.onnx",
+    fallback_urls: &[],
+    page: "https://huggingface.co/Bingsu/adetailer",
+    size: 44_958_112,
+    sha256: "47968d64536e5dd07367cc91e950b7e2e6a6478a359618c3b6072d32dd00d720",
+    dest: "models/face/face_yolov8s.onnx",
+    provides: &[],
+    engine_tag: None,
+};
+
 /// Adobe TrustMark, variant P (MIT code and weights): the invisible AI watermark every result
 /// gets (watermark.rs; AI Act Art. 50(2), with the XMP of provenance.rs). Bundled with the app
 /// like the upscaler (copied into place at start) so marking never waits for a download; Adobe's

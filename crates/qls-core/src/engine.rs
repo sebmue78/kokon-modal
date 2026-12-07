@@ -170,6 +170,61 @@ fn random_seed() -> i64 {
 /// Largest seed Kokon asks for (sd-server takes a 32-bit signed seed).
 const MAX_SEED: i64 = 0x7fff_ffff;
 
+/// One pass of a job: the whole request, one area of an edit with areas, or one face of Fix faces.
+enum JobPass {
+    Whole,
+    Area(crate::layout::Pass),
+    Face(crate::layout::Pass),
+}
+
+/// Fork: how much a Fix faces pass may change a face. ADetailer's default denoise is 0.4; a little
+/// more lets an 8-step model redraw smeared eyes (to be checked on test builds).
+const FACE_STRENGTH: f32 = 0.45;
+
+/// Fork: faces found by Fix faces in the model's image, `side` px wide.
+struct FoundFaces {
+    faces: Vec<crate::face::FaceBox>,
+    side: u32,
+}
+
+/// Fork: what a Fix faces pass asks for: an instruction for the edit models, a description for the
+/// models that paint from a text (Krea 2, MOSS).
+fn face_prompt(instruction: bool) -> String {
+    if instruction {
+        "Redraw this face in sharp, natural detail: clear eyes with natural pupils and catchlights, natural skin. Keep the person's identity, expression, age, gaze, hair and lighting exactly as they are".into()
+    } else {
+        "a detailed, sharp photo of a person's face, clear natural eyes with catchlights, natural skin texture, same lighting".into()
+    }
+}
+
+/// Fork: downloads a pinned file (size and SHA-256) to `path`, for files fetched on first use.
+async fn fetch_pinned(d: &crate::catalog::Download, path: &Path) -> AppResult<()> {
+    use futures_util::StreamExt;
+    use sha2::Digest;
+    let fail = |e: String| AppError::new(ErrorCode::MissingModel, format!("Could not download {}: {e}", d.label));
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir).map_err(|e| fail(e.to_string()))?;
+    }
+    let part = path.with_extension("part");
+    let resp = reqwest::Client::new().get(d.url).send().await.and_then(|r| r.error_for_status()).map_err(|e| fail(e.to_string()))?;
+    let mut file = std::fs::File::create(&part).map_err(|e| fail(e.to_string()))?;
+    let (mut hash, mut got) = (sha2::Sha256::new(), 0u64);
+    let mut body = resp.bytes_stream();
+    while let Some(chunk) = body.next().await {
+        let chunk = chunk.map_err(|e| fail(e.to_string()))?;
+        std::io::Write::write_all(&mut file, &chunk).map_err(|e| fail(e.to_string()))?;
+        hash.update(&chunk);
+        got += chunk.len() as u64;
+    }
+    drop(file);
+    let sha = hash.finalize().iter().map(|b| format!("{b:02x}")).collect::<String>();
+    if got != d.size || sha != d.sha256 {
+        let _ = std::fs::remove_file(&part);
+        return Err(fail(format!("the file is not the expected one ({got} bytes)")));
+    }
+    std::fs::rename(&part, path).map_err(|e| fail(e.to_string()))
+}
+
 /// A seed for a job with references that does not repeat the seed that made any of them.
 ///
 /// The same seed at the same working size is the exact initial noise that produced the
@@ -1362,29 +1417,62 @@ impl Engine {
         // Fork: an edit with areas (`GenerationRequest::regions`) on a model that paints one area at a
         // time runs several passes, each from the result of the one before (`layout::passes`); only the
         // last result is saved. Every other job is one pass, as before.
-        let passes: Vec<Option<crate::layout::Pass>> = match &mask {
+        let mut passes: VecDeque<JobPass> = match &mask {
             Some((m, _)) if !request.regions.is_empty() && !self.config().profile().recommended_settings.qwen_prompts => {
                 let p = crate::layout::passes(&request, m);
-                if p.is_empty() { vec![None] } else { p.into_iter().map(Some).collect() }
+                if p.is_empty() { [JobPass::Whole].into() } else { p.into_iter().map(JobPass::Area).collect() }
             }
-            _ => vec![None],
+            _ => [JobPass::Whole].into(),
         };
-        let n_passes = passes.len();
+        let mut n_passes = passes.len();
         let original = request;
         let mask_rec_orig = mask.as_ref().map(|(_, r)| r.clone());
-        let mask_orig = mask;
+        let mask_orig = mask.map(|(m, _)| m);
+        let marks_all = marks;
         let mut images = images;
         let mut records = Vec::new();
-        for (pass_ix, pass) in passes.into_iter().enumerate() {
-        let last_pass = pass_ix + 1 == n_passes;
+        // Fork: Fix faces (like ADetailer): once the image is made, small faces in it get passes of
+        // their own (`JobPass::Face`), queued after the last pass. The record keeps the image's plan
+        // and notes (`main_record`), with what the passes add (`carried_notes`).
+        let mut faces_done = false;
+        let mut carried_notes: Vec<String> = Vec::new();
+        let mut main_record: Option<(Plan, Vec<String>)> = None;
+        let mut pass_ix = 0usize;
+        'passes: while let Some(pass) = passes.pop_front() {
+        let last_pass = passes.is_empty();
+        let face_pass = matches!(pass, JobPass::Face(..));
         let mut request = original.clone();
-        let mask: Option<(GrayImage, InputRecord)> = match pass {
-            Some(p) => {
+        let marks = if face_pass { None } else { marks_all.clone() };
+        let mask: Option<GrayImage> = match pass {
+            JobPass::Area(p) => {
                 request.prompt = p.prompt;
                 request.inpaint_action = p.action;
-                mask_rec_orig.clone().map(|r| (p.mask, r))
+                Some(p.mask)
             }
-            None => mask_orig.clone(),
+            JobPass::Face(p) => {
+                // The face is painted on the image made so far, whatever the job was.
+                request.mode = Mode::Inpaint;
+                request.mask = Some("face".into());
+                request.prompt = p.prompt;
+                request.inpaint_action = p.action;
+                request.face_detail = true;
+                request.enhance = false;
+                request.enhance_detail = false;
+                request.enhanced_from = None;
+                request.regions.clear();
+                request.marks = None;
+                request.outpaint = None;
+                request.layout.clear();
+                request.vary = None;
+                request.read_scene = None;
+                request.width = None;
+                request.height = None;
+                request.aspect_ratio = None;
+                request.advanced.batch_count = Some(1);
+                request.advanced.strength = Some(FACE_STRENGTH);
+                Some(p.mask)
+            }
+            JobPass::Whole => mask_orig.clone(),
         };
         if n_passes > 1 {
             self.update(id, |j| j.view.stage = None);
@@ -1404,7 +1492,7 @@ impl Engine {
             cfg.mac_engine = false;
         }
         let vram = self.planning_vram(&cfg);
-        let mask_info = mask.as_ref().map(|(m, _)| (Size::new(m.width(), m.height()), imaging::mask_bbox(m, 16), imaging::mask_coverage(m, 16)));
+        let mask_info = mask.as_ref().map(|m| (Size::new(m.width(), m.height()), imaging::mask_bbox(m, 16), imaging::mask_coverage(m, 16)));
         let mut plan_inputs = plan_inputs(&cfg, images.iter().map(|i| i.size()).collect(), mask_info, vram);
         plan_inputs.speed_factor = self.speed_factor(&cfg);
         plan_inputs.unified_memory = self.gpu().is_some_and(|g| g.unified);
@@ -1434,8 +1522,10 @@ impl Engine {
             j.view.plan = Some(plan.clone());
             j.view.seed = Some(seed);
             j.view.notes = notes;
-            // Fork: which pass of an edit with areas is running.
-            if n_passes > 1 {
+            // Fork: which pass of an edit with areas, or which face of Fix faces, is running.
+            if face_pass {
+                j.view.notes.push(format!("Fixing faces: pass {} of {n_passes}.", pass_ix + 1));
+            } else if n_passes > 1 {
                 j.view.notes.push(format!("Pass {} of {n_passes}: this model paints one area at a time.", pass_ix + 1));
             }
         });
@@ -1451,7 +1541,7 @@ impl Engine {
                     self.borrow_prompt_writer(id, &cfg, &request.prompt, seed, request.enhance_detail, None).await?;
                 }
                 ResolvedMode::Inpaint | ResolvedMode::Outpaint if !plan.marks => {
-                    let (plan2, images2, mask2) = (plan.clone(), images.clone(), mask.as_ref().map(|(m, _)| m.clone()));
+                    let (plan2, images2, mask2) = (plan.clone(), images.clone(), mask.clone());
                     let prompt = request.prompt.clone();
                     let opts = pipeline::BackendOptions { server_vae_tile_size: cfg.server_vae_tile_size(), marks: marks.clone(), written: request.enhanced_from.is_some(), regions: Vec::new(), keep_unchanged: false };
                     let prepared = tokio::task::spawn_blocking(move || pipeline::prepare(&plan2, &prompt, seed, &images2, mask2.as_ref(), &opts))
@@ -1505,6 +1595,8 @@ impl Engine {
         let mut enhanced: Option<String> = None;
         let mut loras: Vec<AppliedLora> = Vec::new();
 
+        // Fork: the photo an edit started from, for Fix faces to leave the faces the edit kept alone.
+        let edit_source = (cfg.fix_faces && !face_pass && plan.mode == ResolvedMode::Edit).then(|| images.first().map(|i| i.pixels.clone())).flatten();
         let (contents, post) = if quick_upscale {
             // No diffusion: the source itself is enlarged.
             let src = images.into_iter().next().ok_or_else(|| AppError::invalid("Choose an image to upscale."))?;
@@ -1526,7 +1618,7 @@ impl Engine {
             let layout_style = profile.recommended_settings.layout;
             let sketch = crate::layout::uses_sketch(&request, layout_style);
             let prompt = crate::layout::prompt(layout_style, &request.prompt, &request.layout, sketch);
-            let mask_img: Option<GrayImage> = mask.as_ref().map(|(m, _)| m.clone());
+            let mask_img: Option<GrayImage> = mask.clone();
             // A prompt Prompt+ wrote and the user kept (reviewed in the box) is a whole instruction.
             let written = request.enhanced_from.is_some();
             // Fork: Qwen-Image 2.1 changes all areas at once (the others got one pass per area above).
@@ -1751,6 +1843,61 @@ impl Engine {
         // 6. Enlarge (ESRGAN), post-process and save.
         let post = Arc::new(post);
         let duration_start = started;
+        // Fork: Fix faces. Faces the model drew small are found in its own image; only when there
+        // are some is the image finished here (as the photo of the face passes) instead of saved.
+        if last_pass
+            && !face_pass
+            && !faces_done
+            && contents.len() == 1
+            && cfg.fix_faces
+            && profile.capabilities.inpaint
+            && (!caps.is_mac_engine() || (caps.img_feature("init_image") && caps.img_feature("mask_image")))
+            && matches!(plan.mode, ResolvedMode::Generate | ResolvedMode::Edit | ResolvedMode::MultiReference | ResolvedMode::Compose)
+        {
+            faces_done = true;
+            match self.face_passes(id, &cfg, &contents[0]).await {
+                Ok(found) if !found.faces.is_empty() => {
+                    let content = contents[0].clone();
+                    let target = pipeline::enlarge_target(&post);
+                    let how = EnlargeOptions { tile: plan.upscale_tile, blend: cfg.upscale_blend, prescale: cfg.upscale_prescale };
+                    let (content, _) = self.enlarge(id, &client, content, target, esrgan.as_deref(), how, (1, 1)).await?;
+                    let (p, icc2, source) = (post.clone(), icc.clone(), edit_source);
+                    let instruction = profile.capabilities.edit;
+                    let (next, kept, queued) = blocking(move || {
+                        let (pixels, kept) = pipeline::finish_noted(content, &p)?;
+                        let (w, h) = pixels.dimensions();
+                        let k = w as f32 / found.side.max(1) as f32;
+                        let queued: Vec<crate::layout::Pass> = found
+                            .faces
+                            .iter()
+                            .map(|f| crate::face::FaceBox { x0: f.x0 * k, y0: f.y0 * k, x1: f.x1 * k, y1: f.y1 * k, score: f.score })
+                            .filter(|f| !source.as_ref().is_some_and(|s| crate::face::unchanged(&pixels, s, f)))
+                            .map(|f| crate::layout::Pass { prompt: face_prompt(instruction), action: planner::InpaintAction::Edit, mask: crate::face::face_mask(w, h, &f) })
+                            .collect();
+                        let has_transparency = pixels.pixels().any(|px| px[3] != 255);
+                        Ok((LoadedImage { pixels, format: "png", exif_orientation: 1, icc_profile: icc2, has_transparency, text: vec![] }, kept, queued))
+                    })
+                    .await?;
+                    // Empty when every face is one the edit kept from the photo: saved as usual below.
+                    if !queued.is_empty() {
+                        let n = queued.len();
+                        main_record = Some((plan.clone(), self.job(id).map(|j| j.notes).unwrap_or_default()));
+                        carried_notes.extend(kept);
+                        carried_notes.push(format!("Fixed {n} small {}: each was redrawn up close (Fix faces, Settings → General).", if n == 1 { "face" } else { "faces" }));
+                        passes.extend(queued.into_iter().map(JobPass::Face));
+                        n_passes = pass_ix + 1 + n;
+                        images = vec![next];
+                        pass_ix += 1;
+                        continue 'passes;
+                    }
+                }
+                Ok(_) => {}
+                Err(e) => {
+                    tracing::warn!("job {id}: Fix faces skipped: {}", e.message);
+                    carried_notes.push(format!("Fix faces was skipped: {}", e.message));
+                }
+            }
+        }
         // Fork: a pass before the last one: its result is the photo of the next pass, not saved.
         if !last_pass {
             let content = contents.into_iter().next().ok_or_else(|| AppError::internal("no image from a pass"))?;
@@ -1766,6 +1913,7 @@ impl Engine {
             })
             .await?;
             images = vec![next];
+            pass_ix += 1;
             continue;
         }
         let mask_rec = mask_rec_orig.clone();
@@ -1776,7 +1924,8 @@ impl Engine {
             let before = Size::new(content.width(), content.height());
             let target = pipeline::enlarge_target(&post);
             // Kept when the upscaler enlarges it, so the user can still see and save it.
-            let original = target.map(|_| content.clone());
+            // (Not for a face of Fix faces: its content is the face's crop.)
+            let original = target.filter(|_| !face_pass).map(|_| content.clone());
             let how = EnlargeOptions { tile: plan.upscale_tile, blend: cfg.upscale_blend, prescale: cfg.upscale_prescale };
             let (content, enlarged_with) = self.enlarge(id, &client, content, target, esrgan.as_deref(), how, (i as u32 + 1, count)).await?;
             let original = original.filter(|_| enlarged_with.is_some());
@@ -1801,6 +1950,12 @@ impl Engine {
             if let Some(j) = self.job(id) {
                 plan3.notes = j.notes;
             }
+            // Fork: after Fix faces the record shows the image's own plan, not the last face's.
+            if let Some((main, notes)) = &main_record {
+                plan3 = main.clone();
+                plan3.notes = notes.clone();
+            }
+            plan3.notes.extend(carried_notes.iter().cloned());
             let (p, req3, inputs3, mask3, icc3, ws, enh3, loras3) = (post.clone(), request.clone(), inputs_meta.clone(), mask_rec.clone(), icc.clone(), workspace.clone(), enhanced.clone(), loras.clone());
             let rec = blocking(move || {
                 let (final_img, kept) = pipeline::finish_noted(content, &p)?;
@@ -1833,6 +1988,25 @@ impl Engine {
             }
         }
         Ok(())
+    }
+
+    /// Fork: the faces of `content` (the model's image) worth a Fix faces pass, in its pixels. An
+    /// error (no network for the face finder the first time) skips Fix faces for this job.
+    async fn face_passes(&self, id: &str, cfg: &AppConfig, content: &image::RgbaImage) -> AppResult<FoundFaces> {
+        let path = crate::catalog::FACE_DETECTOR.path(&cfg.sdcpp_dir);
+        if !path.is_file() {
+            self.update(id, |j| j.view.notes.push("Downloading the face finder for Fix faces (45 MB, once)…".into()));
+            fetch_pinned(&crate::catalog::FACE_DETECTOR, &path).await?;
+        }
+        let img = content.clone();
+        blocking(move || {
+            let detector = crate::face::shared(&path).map_err(|e| AppError::internal(format!("the face finder did not load: {e}")))?;
+            let faces = detector.detect(&img).map_err(|e| AppError::internal(format!("the face finder failed: {e}")))?;
+            let side = img.width().max(img.height());
+            // The model drew this image itself: its faces are at the model's size.
+            Ok(FoundFaces { faces: crate::face::worth_fixing(&faces, side, side), side: img.width() })
+        })
+        .await
     }
 
     /// The LoRAs job `id` uses (see `lora::resolve`); skipped ones are noted on the job.

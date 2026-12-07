@@ -358,6 +358,8 @@ export interface AppConfig {
   aiWatermark?: boolean;
   /** Fork: edits of a whole photo put the original back where nothing changed (default on). */
   keepUnchanged?: boolean;
+  /** Fork: small faces get a pass of their own after an image is made (default on). */
+  fixFaces?: boolean;
   /** Upscaler tile size in px; 0 = automatic (ESRGAN 128; MoSR 768, or 256 under 14 GB). */
   upscaleTileSize: number;
   /** Share of the upscaler's result kept over a Lanczos enlargement (0..1). */
