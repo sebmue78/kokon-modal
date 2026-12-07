@@ -6,7 +6,7 @@ import { useState } from "react";
 import { api } from "../lib/api";
 import { native } from "../lib/native";
 import { CATALOG_MODELS, downloadQuestion, modelLabel } from "../lib/models";
-import { openModelSetup, refreshStatus, toastError, toastInfo, useStore } from "../lib/store";
+import { getState, openModelSetup, refreshStatus, toastError, toastInfo, useStore } from "../lib/store";
 
 type Entry = { id: string; display_name: string; model: string; source: string; installed: boolean };
 
@@ -16,6 +16,46 @@ export { modelLabel };
 function installTarget(p: Entry): string | null {
   if (CATALOG_MODELS[p.id] || CATALOG_MODELS[p.model]) return p.id;
   return p.source === "official" ? "official" : null;
+}
+
+/** Starts downloading `p`'s missing files; Setup shows the progress and Kokon Modal switches to
+ * it when done. Own files that are missing are found or chosen again in Setup instead. */
+async function download(p: Entry) {
+  const target = installTarget(p);
+  if (!target) {
+    openModelSetup("own");
+    return;
+  }
+  const cfg = await api.config();
+  await api.install(cfg.hardwarePreset, cfg.gpuBackend, true, undefined, target);
+  openModelSetup(null);
+}
+
+/** Switches to the profile `id` (the model menu, the model tips): asks before downloading a model
+ * that is not there yet. Returns once the switch is asked for; the model loads in the background. */
+export async function chooseModel(id: string, setSwitching: (on: boolean) => void = () => {}) {
+  const s = getState();
+  const profiles = s.status?.profiles;
+  const p = profiles?.find((q) => q.id === id);
+  if (!p || id === s.status?.profile.id) return;
+  const { name } = modelLabel(p);
+  try {
+    if (!p.installed) {
+      if (!(await native.confirm(downloadQuestion(p.id, name), `Download ${name}`))) return;
+      await download(p);
+      return;
+    }
+    setSwitching(true);
+    await api.useModels(id);
+    toastInfo(`${name} is loading. The first image takes a little longer.`);
+    refreshStatus();
+    // Load the new model right away (in the background), so the next image does not wait for it.
+    api.startBackend().then(refreshStatus, toastError);
+  } catch (e) {
+    toastError(e);
+  } finally {
+    setSwitching(false);
+  }
 }
 
 export function ModelPicker() {
@@ -28,41 +68,7 @@ export function ModelPicker() {
   const current = profiles.find((p) => p.id === active);
   const label = current ? modelLabel(current) : null;
 
-  /** Starts downloading `p`'s missing files; Setup shows the progress and Kokon Modal switches to
-   * it when done. Own files that are missing are found or chosen again in Setup instead. */
-  const download = async (p: Entry) => {
-    const target = installTarget(p);
-    if (!target) {
-      openModelSetup("own");
-      return;
-    }
-    const cfg = await api.config();
-    await api.install(cfg.hardwarePreset, cfg.gpuBackend, true, undefined, target);
-    openModelSetup(null);
-  };
-
-  const choose = async (id: string) => {
-    const p = profiles.find((q) => q.id === id);
-    if (!p || id === active) return;
-    const { name } = modelLabel(p);
-    try {
-      if (!p.installed) {
-        if (!(await native.confirm(downloadQuestion(p.id, name), `Download ${name}`))) return;
-        await download(p);
-        return;
-      }
-      setSwitching(true);
-      await api.useModels(id);
-      toastInfo(`${name} is loading. The first image takes a little longer.`);
-      refreshStatus();
-      // Load the new model right away (in the background), so the next image does not wait for it.
-      api.startBackend().then(refreshStatus, toastError);
-    } catch (e) {
-      toastError(e);
-    } finally {
-      setSwitching(false);
-    }
-  };
+  const choose = (id: string) => chooseModel(id, setSwitching);
 
   const disabled = busy || switching || serverState === "starting";
   // The model in use is not downloaded (chosen in Settings, or its files were moved or deleted).

@@ -1156,6 +1156,36 @@ kbd { min-width: 22px; height: 22px; padding: 0 6px; border-radius: 6px; display
 .tips-check svg { color: var(--good); flex: none; }
 .tips-more { align-self: center; flex: none; margin-top: 2px; }
 @media (max-width: 640px) { .tips-check { grid-template-columns: 1fr; } }
+/* Fork: model tips (components/ModelTips.tsx): the hover card and the overlay. */
+.tip-anchor { position: relative; display: inline-flex; }
+.tip-card { position: absolute; bottom: calc(100% + 10px); left: 0; z-index: 40; width: 330px; padding: 12px 14px 10px; border-radius: 14px; background: var(--bg); box-shadow: var(--shadow); text-align: left; display: flex; flex-direction: column; gap: 8px; font-size: 12.5px; line-height: 1.4; color: var(--text); white-space: normal; animation: fade 0.18s ease-out both; cursor: default; }
+.tip-card.end { left: auto; right: 0; }
+.tip-card::after { content: ""; position: absolute; left: 0; right: 0; top: 100%; height: 12px; }
+.tip-what { margin: 0; color: var(--text-2); }
+.tip-title { display: flex; align-items: center; gap: 6px; font-weight: 600; }
+.tip-picks { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.tip-picks li { display: grid; grid-template-columns: auto 1fr; column-gap: 6px; align-items: baseline; }
+.tip-name { font-weight: 550; }
+.tip-tag { justify-self: start; font-size: 11px; font-weight: 600; padding: 1px 7px; border-radius: 999px; color: var(--text-2); background: var(--surface-2); white-space: nowrap; }
+.tip-good { grid-column: 1 / -1; color: var(--text-2); }
+.tip-note { margin: 0; font-size: 12px; color: var(--okay); }
+.tip-more { align-self: flex-start; display: inline-flex; align-items: center; gap: 4px; font-size: 12.5px; font-weight: 550; color: var(--accent, var(--text)); padding: 2px 0; }
+.tip-more:hover { text-decoration: underline; }
+.model-tips .tips-tabs button { padding: 0 12px; }
+.mt-pick h2 { align-items: center; flex-wrap: wrap; }
+.mt-pick h2 .spacer { flex: 1; }
+.mt-pick.in-use { box-shadow: inset 0 0 0 1.5px var(--good); }
+.mt-inuse { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 550; color: var(--good); }
+.mt-use { height: 26px; font-size: 12px; padding: 0 12px; }
+.mt-line { display: flex; gap: 7px; align-items: flex-start; margin: 6px 0 0; font-size: 13px; line-height: 1.45; }
+.mt-line svg { flex: none; margin-top: 3px; }
+.mt-line.good svg { color: var(--good); }
+.mt-line.watch svg { color: var(--okay); }
+.mt-facts { margin: 8px 0 0; font-size: 12px; color: var(--text-3); }
+.mt-sources { list-style: none; margin: 8px 0 0; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 4px 14px; }
+.mt-sources button { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: var(--text-2); text-align: left; }
+.mt-sources button:hover { color: var(--text); text-decoration: underline; }
+@media (max-width: 640px) { .mt-sources { grid-template-columns: 1fr; } }
 /* Setup: where the model comes from (two cards), and the user's own files (#14) */
 .choice-cards { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .choice-card { display: flex; gap: 12px; align-items: flex-start; text-align: left; padding: 14px 16px; border: 1px solid var(--border); border-radius: 12px; background: transparent; color: var(--text-2); cursor: pointer; font: inherit; }

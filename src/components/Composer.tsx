@@ -1,4 +1,5 @@
 import { ArrowUp, Brush, Check, ChevronDown, Expand, Eye, FolderOpen, Gauge, ImagePlus, Layers, LayoutTemplate, Lightbulb, Maximize, Pencil, Settings, Settings2, SlidersHorizontal, Sparkles, Square, Undo2, WandSparkles, X } from "lucide-react";
+import { TipHover } from "./ModelTips";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api, urls } from "../lib/api";
 import { usableBoxes } from "../lib/layout";
@@ -155,18 +156,16 @@ function ModeSwitch({ editing }: { editing: boolean }) {
   const name = refs.length ? "image 1 of the prompt" : img ? `${imageName(sessionLabels(session)[img.key]).toLowerCase()}, the image shown` : "";
   return (
     <div className="mode-switch" role="radiogroup" aria-label="What the prompt does">
-      <button
-        className={editing ? "" : "on"}
-        role="radio"
-        aria-checked={!editing}
-        onClick={() => startNewImage()}
-        title="Make a new image. Images you add are references (a person, a product, a style) for it, not edited; your images stay in the timeline"
-      >
-        <Sparkles size={14} /> <span className="lbl">New image</span>
-      </button>
-      <button className={editing ? "on" : ""} role="radio" aria-checked={editing} onClick={() => !editing && editShownImage()} title={editing ? "The prompt edits this image" : `Edit ${name}`}>
-        <Pencil size={14} /> <span className="lbl">Edit image</span>
-      </button>
+      <TipHover task="new" what="Make a new image. Images you add are references (a person, a product, a style) for it, not edited; your images stay in the timeline.">
+        <button className={editing ? "" : "on"} role="radio" aria-checked={!editing} onClick={() => startNewImage()} aria-label="New image">
+          <Sparkles size={14} /> <span className="lbl">New image</span>
+        </button>
+      </TipHover>
+      <TipHover task="edit" what={editing ? "The prompt edits this image." : `Edit ${name}.`}>
+        <button className={editing ? "on" : ""} role="radio" aria-checked={editing} onClick={() => !editing && editShownImage()} aria-label="Edit image">
+          <Pencil size={14} /> <span className="lbl">Edit image</span>
+        </button>
+      </TipHover>
     </div>
   );
 }
@@ -227,9 +226,11 @@ function TargetBar() {
       </span>
       <span className="spacer" />
       <span className="tool-group">
-        <button className={`tool ${c.mask ? "on" : ""}`} data-tour="paint" onClick={() => openEditor("inpaint")} title="Paint where things go (one colour each), or the area to change; the rest stays as it is">
-          <Brush size={14} /> <span className="lbl">{c.mask?.marks ? "Colours painted" : c.mask ? "Area painted" : "Paint area"}</span>
-        </button>
+        <TipHover task="paint" end what="Paint where things go (one colour each), or the area to change; the rest stays as it is.">
+          <button className={`tool ${c.mask ? "on" : ""}`} data-tour="paint" onClick={() => openEditor("inpaint")} aria-label="Paint area">
+            <Brush size={14} /> <span className="lbl">{c.mask?.marks ? "Colours painted" : c.mask ? "Area painted" : "Paint area"}</span>
+          </button>
+        </TipHover>
         {c.mask && (
           <button className="tool-x" title="Remove the painted area" onClick={() => updateComposer({ mask: null })}>
             <X size={13} />
@@ -237,9 +238,11 @@ function TargetBar() {
         )}
       </span>
       <span className="tool-group">
-        <button className={`tool ${outPx ? "on" : ""}`} onClick={() => openEditor("expand")} title="Extend the image beyond its borders">
-          <Expand size={14} /> <span className="lbl">{outPx ? "Expanded" : "Expand"}</span>
-        </button>
+        <TipHover task="expand" end what="Extend the image beyond its borders.">
+          <button className={`tool ${outPx ? "on" : ""}`} onClick={() => openEditor("expand")} aria-label="Expand">
+            <Expand size={14} /> <span className="lbl">{outPx ? "Expanded" : "Expand"}</span>
+          </button>
+        </TipHover>
         {outPx && (
           <button className="tool-x" title="Remove the expansion" onClick={() => updateComposer({ outpaint: null })}>
             <X size={13} />
@@ -276,18 +279,22 @@ function AddImage() {
 
   if (!candidates.length) {
     return (
-      <button className="icon-btn" title={`${title} (or drop / paste)`} aria-label={title} onClick={browse}>
-        <ImagePlus size={19} />
-      </button>
+      <TipHover task="combine" what={`${title} (or drop / paste).`}>
+        <button className="icon-btn" aria-label={title} onClick={browse}>
+          <ImagePlus size={19} />
+        </button>
+      </TipHover>
     );
   }
   return (
     <Popover
       placement="top-start"
       trigger={(open, toggle) => (
-        <button className={`icon-btn ${open ? "active" : ""}`} title={title} aria-label={title} onClick={toggle}>
-          <ImagePlus size={19} />
-        </button>
+        <TipHover task="combine" what={`${title}.`}>
+          <button className={`icon-btn ${open ? "active" : ""}`} aria-label={title} onClick={toggle}>
+            <ImagePlus size={19} />
+          </button>
+        </TipHover>
       )}
     >
       {(close) => (

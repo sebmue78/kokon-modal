@@ -22,6 +22,7 @@ import { Sidebar } from "./components/Sidebar";
 import { Stage } from "./components/Stage";
 import { Tour } from "./components/Tour";
 import { PromptTips } from "./components/PromptTips";
+import { ModelTips } from "./components/ModelTips";
 import { Shortcuts } from "./components/Shortcuts";
 import { AiCheck } from "./components/AiCheck";
 import { WhatsNew, whatsNewDue } from "./components/WhatsNew";
@@ -355,6 +356,7 @@ export default function App() {
       {overlay === "welcome" && <Welcome />}
       {overlay === "whats-new" && <WhatsNew />}
       {overlay === "prompt-tips" && <PromptTips />}
+      {overlay === "model-tips" && <ModelTips />}
       {overlay === "shortcuts" && <Shortcuts />}
       {overlay === "ai-check" && <AiCheck />}
       {compareUpscalers && <UpscalerCompare />}
