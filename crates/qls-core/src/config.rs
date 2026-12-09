@@ -78,6 +78,10 @@ pub const JUGGERNAUT_PROFILE_ID: &str = "juggernaut-moss-turbo";
 /// (`catalog::MOSS_FRAME`, int8_gguf.rs). MOSS-Image's text encoder, tokenizer and VAE; text to image only.
 pub const MOSS_FRAME: &str = "moss-frame";
 pub const MOSS_FRAME_PROFILE_ID: &str = "moss-frame";
+/// Fork: Layer+ (layers_plus.rs): Ming-Image-0.2-Design-Layer, a tool the Layers lab starts on its
+/// own (`ModelProfile::ming_layer`), not a model of the model list.
+pub const MING_LAYER: &str = "ming-image-0.2-design-layer";
+pub const MING_LAYER_PROFILE_ID: &str = "ming-layer";
 /// FLUX.3 Image Klein (black-forest-labs/flux-3-image-klein, FLUX Kommunity License: non-commercial,
 /// with a commercial-output exception for qualifying users): a 5.6B distilled DiT for text to image,
 /// edits and multi-reference compositions (up to 10 references, passed to the DiT as latents), with
@@ -712,6 +716,26 @@ impl ModelProfile {
             tokenizer: Some(crate::catalog::MOSS_TOKENIZER.path(sdcpp_dir)),
             backend_args: vec![],
             recommended_settings: RecommendedSettings::moss_frame(),
+            capabilities: ProfileCapabilities::moss_image(),
+        }
+    }
+
+    /// Fork: Layer+'s model (`catalog::MING_LAYER_DOWNLOADS`). Never in `AppConfig::profiles`: a
+    /// Layer+ job starts the server with it and the next job goes back to the user's model.
+    pub fn ming_layer(sdcpp_dir: &Path) -> Self {
+        Self {
+            id: MING_LAYER_PROFILE_ID.into(),
+            display_name: "Layer+ (Ming-Image-0.2-Design-Layer)".into(),
+            model: MING_LAYER.into(),
+            source: ProfileSource::Official,
+            scan_dir: None,
+            diffusion_model: crate::catalog::MING_LAYER_DIT.path(sdcpp_dir),
+            vae: crate::catalog::MING_LAYER_VAE.path(sdcpp_dir),
+            text_encoder: crate::catalog::MING_LAYER_TEXT_ENCODER.path(sdcpp_dir),
+            vision_projector: None,
+            tokenizer: Some(crate::catalog::MING_LAYER_TOKENIZER.path(sdcpp_dir)),
+            backend_args: vec![],
+            recommended_settings: RecommendedSettings::moss_image(),
             capabilities: ProfileCapabilities::moss_image(),
         }
     }

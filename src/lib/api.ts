@@ -8,7 +8,7 @@ import type { ProjectData } from "./store";
 import type {
   GpuBackend,
   AppConfig, AppErrorBody, GenerationRecord, GenerationRequest, HardwareReport, InputRecord, InstallStatus, JobView, LoraItem, LoraSuggestions, LutEntry, MacBenchState, ModelFileInfo, ModelScan, ModelSlot, ModelsStatus, Plan,
-  ServiceEvent, SetupReport, StatusResponse, UpscalerItem, EnhancerDefaults, PromptWriterStatus,
+  ServiceEvent, SetupReport, StatusResponse, UpscalerItem, EnhancerDefaults, PromptWriterStatus, LayersPlusStatus,
 } from "./types";
 
 export class ApiError extends Error {
@@ -140,6 +140,9 @@ export const api = {
   promptWriter: () => call<PromptWriterStatus>("/prompt-writer"),
   downloadPromptWriter: () => call<InstallStatus>("/prompt-writer/download", { method: "POST" }),
   removePromptWriter: () => call<{ freed_bytes: number }>("/prompt-writer", { method: "DELETE" }),
+  layersPlus: () => call<LayersPlusStatus>("/layers-plus"),
+  downloadLayersPlus: () => call<InstallStatus>("/layers-plus/download", { method: "POST" }),
+  removeLayersPlus: () => call<{ freed_bytes: number }>("/layers-plus", { method: "DELETE" }),
   downloadUpscaler: (name: string) => call<InstallStatus>(`/upscalers/${encodeURIComponent(name)}/download`, { method: "POST" }),
   /** The click-to-select model (MobileSAM, run here in the webview): there or not, and its size. */
   segmentStatus: () => call<{ installed: boolean; bytes: number }>("/segment"),

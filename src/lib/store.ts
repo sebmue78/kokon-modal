@@ -1307,6 +1307,14 @@ export async function submitRequest(req: GenerationRequest): Promise<string | nu
   }
 }
 
+/** Fork: versions a job made that the user did not watch arrive (Layer+'s layers): added to the
+ * project without changing the selection. */
+export function addGenVersions(records: GenerationRecord[]) {
+  if (!records.length) return;
+  const items: SessionItem[] = records.map((g) => ({ key: newKey(), kind: "gen", gen: g }));
+  setState((s) => ({ session: [...s.session, ...items], redo: [] }));
+}
+
 /** A version the service made right away (a LUT applied): added after the others and
  * selected; editing carries on from it when the prompt was editing its source. */
 export function addResult(g: GenerationRecord) {

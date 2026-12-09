@@ -5,15 +5,17 @@
 // (LayerDoc.tsx). Filling the holes or completing a cut object is done by hand with the usual
 // edits, to see what works before building the real feature.
 
-import { Brush, ChevronDown, ChevronUp, Eraser, Eye, EyeOff, Hand, Layers, Loader2, MousePointerClick, Plus, Redo2, Trash2, Undo2, X } from "lucide-react";
+import { Brush, ChevronDown, ChevronUp, Eraser, Eye, EyeOff, Hand, Layers, Loader2, MousePointerClick, Plus, Redo2, Sparkles, Trash2, Undo2, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, urls } from "../lib/api";
 import { addTo, area, dilate, fileSafe, fromLogits, maskOrder, refineEdges, removeFrom, samSelection, union, type Mask } from "../lib/layers";
 import { shortcut } from "../lib/platform";
 import { cancelSamDownload, Segmenter, type SamResult } from "../lib/sam";
 import type { DocLayer, LayerDoc } from "../lib/layerDoc";
-import { addVersions, setState, toastError, toastInfo, useStore } from "../lib/store";
+import { buildRequest } from "../lib/logic";
+import { addGenVersions, addVersions, getState, setState, toastError, toastInfo, useStore } from "../lib/store";
 import type { InputRecord } from "../lib/types";
+import { LayersPlusDialog, type LayersPlusPick } from "./LayersPlus";
 import { SplitChoice, type StickerMode } from "./SplitChoice";
 import { IconButton } from "./ui";
 import { isTyping } from "./Viewer";
@@ -107,8 +109,9 @@ export function LayerSplit({ onSplit, onBack }: { onSplit: (doc: LayerDoc) => vo
   // answer is remembered and offered first): Quality = a Qwen edit per object (the way it was, "on"
   // before 11-02), Fast = a matte from the service, Off = the rough cut-outs.
   const [asking, setAsking] = useState(false);
+  const [plusAsking, setPlusAsking] = useState(false);
   const askingRef = useRef(false);
-  askingRef.current = asking;
+  askingRef.current = asking || plusAsking;
   const [stickers, setStickersState] = useState<StickerMode>(() => {
     try {
       const v = localStorage.getItem(STICKERS_KEY);
@@ -515,6 +518,53 @@ export function LayerSplit({ onSplit, onBack }: { onSplit: (doc: LayerDoc) => vo
     }
   };
 
+  /** Fork: Layer+ — the AI splits the image (LayersPlus.tsx); the picked objects are its boxes. */
+  const splitPlus = async ({ count, detail }: LayersPlusPick) => {
+    setPlusAsking(false);
+    if (!ref0) return;
+    const used = layers.filter((l) => area(maskOf(l.id)) > 0);
+    const k = srcW / mw;
+    const boxes = used.map((l) => {
+      const m = maskOf(l.id);
+      let x0 = mw, y0 = mh, x1 = -1, y1 = -1;
+      for (let i = 0; i < m.length; i++) {
+        if (m[i] < 128) continue;
+        const x = i % mw, y = (i / mw) | 0;
+        if (x < x0) x0 = x;
+        if (x > x1) x1 = x;
+        if (y < y0) y0 = y;
+        if (y > y1) y1 = y;
+      }
+      return { name: l.name, x: x0 * k, y: y0 * k, w: (x1 - x0 + 1) * k, h: (y1 - y0 + 1) * k };
+    });
+    const n = used.length ? used.length + 1 : count;
+    setBusy(`Layer+ · splitting into ${n} layers`);
+    try {
+      const base = buildRequest({ ...getState().composer, prompt: "Layer+", refs: [ref0], mask: null, outpaint: null, create: false, mode: "auto", enhance: false, enhancedFrom: null, seed: null });
+      let job = await api.submit({ ...base, layers_plus: { boxes, count, detail }, hidden: true, ...(getState().privateMode ? { private: true } : {}) });
+      while (job.status !== "done" && job.status !== "failed" && job.status !== "cancelled") {
+        await new Promise((r) => window.setTimeout(r, 500));
+        job = await api.job(job.id);
+        const step = job.step ? ` · step ${job.step[0]} of ${job.step[1]}` : job.status === "starting_backend" ? " · loading the model" : "";
+        setBusy(`Layer+ · splitting into ${n} layers${step}`);
+      }
+      if (job.status !== "done") throw new Error(job.error?.message ?? "Layer+ was cancelled.");
+      const results = job.results;
+      addGenVersions(results);
+      const docLayers: DocLayer[] = results.map((g, i) => {
+        const src = `gen:${g.id}`;
+        const background = i === results.length - 1;
+        const name = background ? "Background" : (used[i]?.name ?? `Layer ${i + 1}`);
+        return { id: background ? "background" : `plus-${i}-${g.id.slice(-6)}`, name, source: src, history: [src], hidden: false, base: background, dx: 0, dy: 0, s: 1 };
+      });
+      onSplit({ width: srcW, height: srcH, photo: ref0.source, layers: docLayers, known: results.map((g) => `gen:${g.id}`) });
+    } catch (e) {
+      toastError(e);
+    } finally {
+      setBusy(null);
+    }
+  };
+
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (isTyping(e.target) || askingRef.current) return;
@@ -712,10 +762,14 @@ export function LayerSplit({ onSplit, onBack }: { onSplit: (doc: LayerDoc) => vo
             <Redo2 size={17} />
           </IconButton>
         </div>
+        <button className="btn layers-split-go" onClick={() => setPlusAsking(true)} disabled={!!busy} title="The AI splits the image into layers and fills in what each one hides (the picked objects, else its own choice)">
+          <Sparkles size={15} /> Layer+
+        </button>
         <button className="btn primary layers-split-go" onClick={askSplit} disabled={!!busy || !usedCount} title={usedCount ? "Make each layer its own image, then clean the objects' edges" : "Click an object first: it goes into the active layer"}>
           <Layers size={15} /> Split into layers{usedCount ? ` · ${usedCount}` : ""}
         </button>
       </div>
+      {plusAsking && <LayersPlusDialog objects={usedCount} onGo={(p) => void splitPlus(p)} onCancel={() => setPlusAsking(false)} />}
       {asking && <SplitChoice count={usedCount} last={stickers} onPick={(m) => void split(m)} onCancel={() => setAsking(false)} />}
     </div>
   );

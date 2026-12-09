@@ -1414,6 +1414,12 @@ impl Engine {
         .map_err(AppError::internal)??;
         self.check_cancel(id)?;
 
+        // Fork: Layer+ runs its own model and returns layers (layers_plus.rs).
+        if let Some(spec) = request.layers_plus.clone() {
+            let photo = images.into_iter().next().ok_or_else(|| AppError::invalid("Layer+ needs the image to split."))?;
+            return self.run_layers_plus(id, &request, spec, photo, inputs_meta, workspace, started).await;
+        }
+
         // Fork: an edit with areas (`GenerationRequest::regions`) on a model that paints one area at a
         // time runs several passes, each from the result of the one before (`layout::passes`); only the
         // last result is saved. Every other job is one pass, as before.
@@ -1981,6 +1987,169 @@ impl Engine {
             j.view.stage = None;
         });
         // The project waiting for it gets its images even with no app open to add them.
+        if !request.private {
+            match self.projects.job_done(id, &gen_ids, now_ms()) {
+                Ok(changes) => self.emit_projects(changes),
+                Err(e) => tracing::warn!("job {id}: project list not updated: {e}"),
+            }
+        }
+        Ok(())
+    }
+
+    /// Fork: Layer+ (layers_plus.rs): starts the server with Ming-Image-Layer, sends the photo at the
+    /// model's size with the boxes as a prompt, and saves the layers at the photo's size, front to
+    /// back, the background last. The next ordinary job starts the user's model again.
+    #[allow(clippy::too_many_arguments)]
+    async fn run_layers_plus(
+        self: &Arc<Self>,
+        id: &str,
+        request: &GenerationRequest,
+        spec: crate::layers_plus::LayersPlus,
+        photo: LoadedImage,
+        inputs_meta: Vec<InputRecord>,
+        workspace: Option<PathBuf>,
+        started: Instant,
+    ) -> AppResult<()> {
+        use crate::layers_plus as lp;
+        let cfg = self.config();
+        let missing: Vec<_> = crate::catalog::MING_LAYER_DOWNLOADS.iter().filter(|d| !d.is_present(&cfg.sdcpp_dir)).collect();
+        if !missing.is_empty() {
+            return Err(AppError::new(ErrorCode::MissingModel, "Layer+ is not downloaded yet.").suggest("Download it in the Layers lab (about 19 GB, once)."));
+        }
+        let mut lcfg = cfg.clone();
+        lcfg.profiles.push(crate::config::ModelProfile::ming_layer(&cfg.sdcpp_dir));
+        lcfg.active_profile = crate::config::MING_LAYER_PROFILE_ID.into();
+        lcfg.eager_load = true;
+        let (pw, ph) = photo.pixels.dimensions();
+        let size = lp::model_size(pw, ph, spec.detail);
+        let layers = lp::layer_count(&spec);
+        let prompt = lp::prompt(&spec, pw, ph);
+        let seed = request.seed.unwrap_or_else(random_seed);
+        self.update(id, |j| {
+            j.view.status = JobStatus::StartingBackend;
+            j.view.notes = vec![format!("Layer+ splits the image into {layers} layers at {} x {} px.", size.0, size.1)];
+        });
+        self.emit_server();
+        let r = self.server.ensure_ready(&lcfg).await;
+        self.emit_server();
+        r?;
+        self.check_cancel(id)?;
+        let client = SdcppClient::new(self.server.port());
+        let input = lp::model_input(&photo.pixels, size);
+        let png = blocking(move || imaging::encode_png(&input, &[], None, true)).await?;
+        let sd_req = crate::sdcpp::ImgGenRequest {
+            prompt: prompt.clone(),
+            width: size.0,
+            height: size.1,
+            seed,
+            batch_count: 1,
+            ref_images: vec![crate::sdcpp::b64(&png)],
+            image_preprocess: vec!["mode=none".into()],
+            sample_params: crate::sdcpp::SampleParams {
+                sample_method: Some("euler".into()),
+                sample_steps: lp::STEPS,
+                guidance: crate::sdcpp::Guidance { txt_cfg: lp::CFG, img_cfg: None },
+                ..Default::default()
+            },
+            output_format: "png".into(),
+            qwen_image_layers: Some(layers),
+            ..Default::default()
+        };
+        let mut lines = self.server.subscribe_lines();
+        let detailed = self.server.status().owned;
+        let accepted = client.submit(&sd_req).await?;
+        drop(sd_req);
+        self.update(id, |j| {
+            j.view.status = JobStatus::Running;
+            j.view.detailed_progress = detailed;
+        });
+        let mut parser = ProgressParser::default();
+        let mut last_poll = Instant::now() - Duration::from_secs(10);
+        let backend_job = loop {
+            while let Ok(l) = lines.try_recv() {
+                if let Some(p) = parser.feed(&l) {
+                    self.apply_progress(id, p);
+                }
+            }
+            if self.is_cancelled(id) {
+                return self.cancel_running(id, &client, &accepted.id, &cfg).await;
+            }
+            if last_poll.elapsed() >= Duration::from_millis(500) {
+                last_poll = Instant::now();
+                match client.job(&accepted.id).await {
+                    Ok(bj) if matches!(bj.status, BackendJobStatus::Completed | BackendJobStatus::Failed | BackendJobStatus::Cancelled) => break bj,
+                    Ok(_) => {}
+                    Err(e) if self.server.owned_alive() == Some(false) || e.code == ErrorCode::NotFound => {
+                        let tail = self.server.log.tail(30).join("\n");
+                        self.server.mark_lost(AppError::new(ErrorCode::ServerCrashed, "The inference server stopped unexpectedly."));
+                        self.emit_server();
+                        return Err(AppError::new(ErrorCode::ServerCrashed, "Layer+ stopped unexpectedly.").suggest("It needs about 12 GB of memory for its text encoder; close other apps and try again.").detail(tail));
+                    }
+                    Err(_) => {}
+                }
+            }
+            tokio::time::sleep(Duration::from_millis(120)).await;
+        };
+        match backend_job.status {
+            BackendJobStatus::Completed => {}
+            BackendJobStatus::Cancelled => return Err(AppError::new(ErrorCode::Cancelled, "Cancelled.")),
+            _ => {
+                let msg = backend_job.error.map(|e| format!("{}: {}", e.code, e.message)).unwrap_or_default();
+                return Err(AppError::new(ErrorCode::GenerationFailed, "Layer+ could not split this image.").detail(msg));
+            }
+        }
+        let result = backend_job.result.unwrap_or_default().into_images()?;
+        if result.len() < 2 {
+            return Err(AppError::new(ErrorCode::GenerationFailed, "Layer+ returned no layers."));
+        }
+        self.update(id, |j| {
+            j.view.status = JobStatus::Saving;
+            j.view.stage = None;
+        });
+        let photo_px = photo.pixels.clone();
+        let made = blocking(move || {
+            // The first image is the whole picture the model saw; the layers follow.
+            let layers = result
+                .iter()
+                .skip(1)
+                .map(|im| Ok(imaging::decode_image(&crate::sdcpp::b64_decode(&im.b64_json)?)?.pixels))
+                .collect::<AppResult<Vec<_>>>()?;
+            Ok(lp::compose(&photo_px, &layers))
+        })
+        .await?;
+        let rec = crate::config::ModelProfile::ming_layer(&cfg.sdcpp_dir).recommended_settings;
+        let plan_req = GenerationRequest { prompt: prompt.clone(), mode: Mode::Generate, width: Some(size.0), height: Some(size.1), ..Default::default() };
+        let mut plan = planner::plan(&plan_req, &PlanInputs::default(), &rec)?;
+        plan.mode = ResolvedMode::Edit;
+        plan.output = Size::new(pw, ph);
+        plan.steps = lp::STEPS;
+        plan.cfg = lp::CFG;
+        plan.notes = vec![format!(
+            "Layer+ (Ming-Image-0.2-Design-Layer) at {} x {} px: where a layer shows in the photo it keeps the photo's pixels; the hidden parts are the model's fill.",
+            size.0, size.1
+        )];
+        let n = made.len();
+        let mut records = Vec::with_capacity(n);
+        for (i, layer) in made.into_iter().enumerate() {
+            let this = self.clone();
+            let (req3, plan3, inputs3, icc3, ws) = (request.clone(), plan.clone(), inputs_meta.clone(), photo.icc_profile.clone(), workspace.clone());
+            let rec = blocking(move || {
+                let duration_ms = started.elapsed().as_millis() as u64;
+                this.save_result(&layer, &req3, &plan3, seed, &inputs3, None, icc3.as_deref(), duration_ms, ws.as_deref(), i, None, None, None, Vec::new())
+            })
+            .await?;
+            if !request.private {
+                let _ = self.events.send(Event::Gallery { id: rec.id.clone(), change: "added" });
+            }
+            records.push(rec);
+        }
+        let gen_ids: Vec<String> = records.iter().map(|r| r.id.clone()).collect();
+        self.update(id, |j| {
+            j.view.status = JobStatus::Done;
+            j.view.results = records;
+            j.view.finished_at = Some(now_rfc3339());
+            j.view.stage = None;
+        });
         if !request.private {
             match self.projects.job_done(id, &gen_ids, now_ms()) {
                 Ok(changes) => self.emit_projects(changes),

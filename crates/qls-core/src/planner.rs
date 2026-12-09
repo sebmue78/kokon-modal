@@ -318,6 +318,10 @@ pub struct GenerationRequest {
     /// little context and drawn at the model's size, as ADetailer does. Never sent by clients.
     #[serde(default, skip)]
     pub face_detail: bool,
+    /// Fork: Layer+ (layers_plus.rs): split image 1 into transparent layers with Ming-Image-Layer
+    /// instead of generating. The results are the layers, front to back, the background last.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub layers_plus: Option<crate::layers_plus::LayersPlus>,
     /// Inpaint only: coloured marks drawn by the user, an image source the mask's size (transparent
     /// where nothing is drawn). The model's only reference is the region with the marks drawn on,
     /// and the prompt names what goes at each colour; no guide image (see pipeline).

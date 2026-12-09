@@ -950,6 +950,74 @@ pub const MOSS_FRAME: Download = Download {
 /// The Moss-Frame files the catalog knows (found by file name in [`profile_model_downloads`]).
 pub const MOSS_FRAME_DOWNLOADS: &[Download] = &[MOSS_FRAME];
 
+// ---------------------------------------------------------------------------------------
+// Fork: Layer+ (layers_plus.rs): Ming-Image-0.2-Design-Layer (inclusionAI, MIT), pinned from the
+// Hugging Face API on 2026-12-09. The text encoder is our Q4_K_M GGUF of Comfy-Org's BF16 file
+// (sd-cli -M convert, recipe on its model card); on an RTX 3090 its layers differ from BF16's by
+// under 0.6 of 255. Diffusion model and VAE are Comfy-Org's, the tokenizer inclusionAI's.
+// ---------------------------------------------------------------------------------------
+
+pub const MING_LAYER_PAGE: &str = "https://huggingface.co/sebmue/Ming-Image-0.2-Design-Layer-GGUF";
+
+pub const MING_LAYER_DIT: Download = Download {
+    id: "ming_layer_dit",
+    label: "Layer+ image model (Ming-Image-0.2-Design-Layer, INT8)",
+    kind: FileKind::Model,
+    url: "https://huggingface.co/Comfy-Org/Ming-Image/resolve/6d403d8d73dcad7de33d60c856ceeb1e6a90e591/diffusion_models/ming_image_0.2_design_layer_int8_convrot.safetensors",
+    fallback_urls: &[],
+    page: "https://huggingface.co/Comfy-Org/Ming-Image",
+    size: 6_175_255_481,
+    sha256: "b5fab38660e0350634a199a04f39b019ec5fe0d134b60934a3541bf28dd5b86f",
+    dest: "models/ming-layer/ming_image_0.2_design_layer_int8_convrot.safetensors",
+    provides: &[],
+    engine_tag: None,
+};
+
+pub const MING_LAYER_TEXT_ENCODER: Download = Download {
+    id: "ming_layer_te",
+    label: "Layer+ text encoder (Ling-mini 2.0 layer, Q4_K_M)",
+    kind: FileKind::Model,
+    url: "https://huggingface.co/sebmue/Ming-Image-0.2-Design-Layer-GGUF/resolve/21d16b8daec927d8e11f380e9f457814e186afd1/ming_image_0.2_ling_mini_2.0_layer_Q4_K_M.gguf",
+    fallback_urls: &[],
+    page: MING_LAYER_PAGE,
+    size: 12_300_020_544,
+    sha256: "c7019318f5e8679434a37c4cebcc6edd621a127633923b0df8ff7ac6f8c84871",
+    dest: "models/ming-layer/ming_image_0.2_ling_mini_2.0_layer_Q4_K_M.gguf",
+    provides: &[],
+    engine_tag: None,
+};
+
+pub const MING_LAYER_VAE: Download = Download {
+    id: "ming_layer_vae",
+    label: "Layer+ VAE (Ming-Image)",
+    kind: FileKind::Model,
+    url: "https://huggingface.co/Comfy-Org/Ming-Image/resolve/6d403d8d73dcad7de33d60c856ceeb1e6a90e591/vae/ming_image_vae_bf16.safetensors",
+    fallback_urls: &[],
+    page: "https://huggingface.co/Comfy-Org/Ming-Image",
+    size: 253_816_696,
+    sha256: "7f5bed402dc8c77dc2e0ab1929a85d4df433b7cf7b599dfa8c353da98db0b90a",
+    dest: "models/ming-layer/ming_image_vae_bf16.safetensors",
+    provides: &[],
+    engine_tag: None,
+};
+
+pub const MING_LAYER_TOKENIZER: Download = Download {
+    id: "ming_layer_tokenizer",
+    label: "Layer+ tokenizer (Ming-Image-0.2-Design-Layer)",
+    kind: FileKind::Model,
+    url: "https://huggingface.co/inclusionAI/Ming-Image-0.2-Design-Layer/resolve/8cee63bf56703672f8a3a3b0a92fb34b9424d1ec/mllm/tokenizer.json",
+    fallback_urls: &[],
+    page: "https://huggingface.co/inclusionAI/Ming-Image-0.2-Design-Layer",
+    size: 12_210_708,
+    sha256: "e4f5fe09e7484071da5fa93cfb82f7db15c0ebf9b6ee9821599c5a997563ee96",
+    dest: "models/ming-layer/tokenizer.json",
+    provides: &[],
+    engine_tag: None,
+};
+
+/// Everything Layer+ needs, fetched from the Layers lab (not part of any model).
+pub const MING_LAYER_DOWNLOADS: &[Download] = &[MING_LAYER_TEXT_ENCODER, MING_LAYER_DIT, MING_LAYER_VAE, MING_LAYER_TOKENIZER];
+
 /// Downloads that are converted into their `dest` after the download (the INT8 file is deleted then).
 const CONVERTED: &[&str] = &[MOSS_FRAME.id];
 

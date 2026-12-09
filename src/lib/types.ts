@@ -69,6 +69,8 @@ export interface GenerationRequest {
   /** Layers lab "Blend into scene": only read the place the object with this name stands in
    * (the job ends with `scene` and no image). */
   read_scene?: string;
+  /** Fork: Layer+: split image 1 into transparent layers (the results, front to back, background last). */
+  layers_plus?: LayersPlusSpec;
   /** The user's own words when `prompt` was written by Prompt+ in a review. */
   enhanced_from?: string | null;
   /** LoRA ids to use (the app always sends its list; omitted = none, as for MCP). */
@@ -408,6 +410,21 @@ export interface InstallItem {
 export type PromptPlusWriter = "builtin" | "gemma4";
 
 /** Fork: `GET /prompt-writer`. */
+/** Fork: what Layer+ is asked for: the picked objects (photo px, front to back), else how many layers. */
+export interface LayersPlusSpec {
+  boxes: { name: string; x: number; y: number; w: number; h: number }[];
+  count?: number;
+  detail?: boolean;
+}
+
+/** Fork: Layer+'s files (`GET /layers-plus`). */
+export interface LayersPlusStatus {
+  installed: boolean;
+  missing_bytes: number;
+  total_bytes: number;
+  page: string;
+}
+
 export interface PromptWriterStatus {
   selected: PromptPlusWriter;
   ready: boolean;

@@ -82,6 +82,8 @@ pub fn router(state: Arc<AppState>, lan: bool) -> Router {
         .route("/upscalers/{name}/download", post(download_upscaler))
         .route("/prompt-writer", get(prompt_writer_status).delete(remove_prompt_writer))
         .route("/prompt-writer/download", post(download_prompt_writer))
+        .route("/layers-plus", get(layers_plus_status).delete(remove_layers_plus))
+        .route("/layers-plus/download", post(download_layers_plus))
         .route("/matte", get(matte_status).post(matte_image))
         .route("/matte/download", post(matte_download))
         .route("/matte/cancel", post(matte_cancel))
@@ -571,6 +573,46 @@ async fn remove_prompt_writer(State(s): St) -> ApiResult<Json<Value>> {
     if cfg.prompt_plus_writer != qls_core::config::PromptPlusWriter::Builtin {
         cfg.prompt_plus_writer = qls_core::config::PromptPlusWriter::Builtin;
         s.engine.set_config(cfg)?;
+    }
+    Ok(Json(json!({ "freed_bytes": freed })))
+}
+
+/// Fork: Layer+'s files (layers_plus.rs): which are there and how much is still to download.
+async fn layers_plus_status(State(s): St) -> Json<Value> {
+    let cfg = s.engine.config();
+    let all = catalog::MING_LAYER_DOWNLOADS;
+    let missing: u64 = all.iter().filter(|d| !d.is_present(&cfg.sdcpp_dir)).map(|d| d.size).sum();
+    Json(json!({
+        "installed": missing == 0,
+        "missing_bytes": missing,
+        "total_bytes": all.iter().map(|d| d.size).sum::<u64>(),
+        "page": catalog::MING_LAYER_PAGE,
+    }))
+}
+
+/// Fork: downloads what Layer+ still needs (progress in `/setup/install`).
+async fn download_layers_plus(State(s): St) -> ApiResult<Json<Value>> {
+    let cfg = s.engine.config();
+    let missing: Vec<_> = catalog::MING_LAYER_DOWNLOADS.iter().copied().filter(|d| !d.is_present(&cfg.sdcpp_dir)).collect();
+    if !missing.is_empty() {
+        s.engine.installer.start(cfg.sdcpp_dir.clone(), "layers-plus", missing, Box::new(|_| {}))?;
+    }
+    Ok(Json(serde_json::to_value(s.engine.installer.status()).unwrap()))
+}
+
+/// Fork: deletes Layer+'s files.
+async fn remove_layers_plus(State(s): St) -> ApiResult<Json<Value>> {
+    if s.engine.installer.is_running() {
+        return Err(AppError::invalid("Wait for the download to finish.").into());
+    }
+    let cfg = s.engine.config();
+    let mut freed = 0;
+    for d in catalog::MING_LAYER_DOWNLOADS {
+        let path = d.path(&cfg.sdcpp_dir);
+        if let Ok(m) = std::fs::metadata(&path) {
+            std::fs::remove_file(&path).map_err(|e| AppError::io("delete Layer+", &path, e))?;
+            freed += m.len();
+        }
     }
     Ok(Json(json!({ "freed_bytes": freed })))
 }
