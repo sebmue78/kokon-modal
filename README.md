@@ -52,6 +52,7 @@ are downloaded the first time you choose them (the app asks first, then shows th
 | **Qwen-Image 2.1 · 16-bit** | The same model in full precision (F16, 14.2 GB, 8-bit text encoder): no quantization loss | 8 | yes | Qwen Research License |
 | **Qwen-Image 2.1 Uncensored Omni** (chatrlabs) | The full Qwen-Image 2.1 without its content filter: new images, every kind of edit, combining images. Its Turbo LoRA comes with it, switched on | 8 with its Turbo LoRA, else 35 at CFG 5 | yes | Qwen Research License |
 | **FLUX.3 Image Klein** (Black Forest Labs, 5.6B) | New images, edits of a whole photo, combining up to 10 images, brushed changes and areas (seeing the photo) | 16 | yes, recommended | FLUX Kommunity License: non-commercial; commercial use of images only for qualifying users |
+| **Ideogram 4.6 dev** (Ideogram) | Text, posters and logos: new images, edits of a whole photo, combining images; brushed changes and Expand as plain inpainting | 12 | yes | [Ideogram 4.6 Non-Commercial License](https://huggingface.co/ideogram-ai/Ideogram-4.6-dev/blob/main/model_licenses/LICENSE-IDEOGRAM-4-6-NON-COMMERCIAL): non-commercial; commercial use only under 1 million USD yearly revenue |
 | **Fibo 2.0 Dev** (Bria, 8B) | New images, edits of a whole photo, combining up to 10 images (`<image_1>`, `<image_2>`), brushed changes and areas (seeing the photo) | 20, CFG 5 | yes, sees your images | CC BY-NC 4.0: non-commercial only |
 | **Fibo 2.0 Edit Turbo** (Bria, 8B) | Fast edits of a whole photo and combining images; no new images from text | 4 | yes, sees your images | CC BY-NC 4.0: non-commercial only |
 | **Krea 2 Turbo** (Krea, 12.9B) | New images from text, up to 2K; brushed changes and Expand as plain inpainting | 8 | yes | Krea 2 Community License |
@@ -81,7 +82,8 @@ with 12.3 GB below; what doesn't fit on the card stays in system RAM), MiniMax H
 model, 9 to 22 GB depending on the card; 18.2 GB text encoder kept in system RAM; 1.2 GB decoder). On a Mac, Kokon's Mac engine runs Omni
 with its Turbo LoRA; without it (CFG 5) a job runs on the standard engine. FLUX.3, Fibo 2.0 and Krea 2 share their text encoder (Qwen3-VL 4B), and
 FLUX.3, Fibo 2.0 and MOSS-Image their decoder (the FLUX.2 VAE): a shared file is downloaded once,
-so the second of them is much smaller (Fibo 2.0 after FLUX.3: about 10 GB). Every file is pinned by URL, size and SHA-256 and checked after
+so the second of them is much smaller (Fibo 2.0 after FLUX.3: about 10 GB). Ideogram 4.6 is a 5.8 GB file: it uses
+Qwen-Image 2.1's text encoder (Qwen3-VL 8B) and the FLUX.2 decoder. Every file is pinned by URL, size and SHA-256 and checked after
 download.
 
 The image sizes of the quality presets follow the model: Qwen-Image 2.1 and Krea 2 go up to 2K,
@@ -155,6 +157,13 @@ what changes and keep the rest in one sentence).
   model that sees the photo (Qwen-Image 2.1, FLUX.3, Fibo 2.0); with Krea 2 and MOSS-Image it is
   switched off and One area is used. The Layers lab and More like this are Kokon's and tried with
   Qwen-Image 2.1 only.
+- **Layer+ in the Layers lab.** The AI splits a photo into transparent layers and fills in what each one hides
+  (Ming-Image-0.2-Design-Layer by inclusionAI, MIT, about 19 GB, downloaded the first time). The picked objects
+  become the layers, or describe them in words ("Layer 1: The tree, Layer 2: The lake"), or let it choose. Where
+  a layer shows in the photo it keeps the photo's pixels. Its text encoder is a GGUF made for Kokon Modal
+  ([sebmue/Ming-Image-0.2-Design-Layer-GGUF](https://huggingface.co/sebmue/Ming-Image-0.2-Design-Layer-GGUF)).
+- **Fix faces.** Small faces in new images and edits get a second, close-up pass (like ADetailer), found by a
+  small face detector (YOLOv8s). Settings → General → Fix faces.
 - **A second GPU.** With several graphics cards, Settings → Performance → Second GPU runs the text
   encoder and the image decoder on another card (`--backend diffusion=cuda0,vae=cuda1,te=cuda1`):
   faster prompts and Prompt+, and the first card for the image model alone. One image still runs

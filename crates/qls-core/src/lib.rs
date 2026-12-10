@@ -52,3 +52,5 @@ mod fibo2_tests;
 mod sensenova_tests;
 #[cfg(test)]
 mod minimax_tests;
+#[cfg(test)]
+mod ideogram_tests;

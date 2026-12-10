@@ -767,7 +767,7 @@ async fn enhancer_defaults() -> Json<Value> {
     // general ones of each kind (Settings shows what a model uses without its own).
     use qls_core::config::*;
     let mut models = serde_json::Map::new();
-    for m in [QWEN_IMAGE_21, QWEN_OMNI, FLUX3_KLEIN, KREA2_TURBO, FIBO2_DEV, FIBO2_EDIT, MOSS_IMAGE_SFT, JUGGERNAUT_MOSS_TURBO, MOSS_FRAME, SENSENOVA_U16, MINIMAX_H3] {
+    for m in [QWEN_IMAGE_21, QWEN_OMNI, FLUX3_KLEIN, KREA2_TURBO, FIBO2_DEV, FIBO2_EDIT, MOSS_IMAGE_SFT, JUGGERNAUT_MOSS_TURBO, MOSS_FRAME, SENSENOVA_U16, MINIMAX_H3, IDEOGRAM46] {
         let kinds: serde_json::Map<String, Value> =
             enhancer::PromptKind::ALL.iter().filter_map(|k| enhancer::model_prompt(m, *k).map(|p| (k.key().to_string(), json!(p)))).collect();
         if !kinds.is_empty() {

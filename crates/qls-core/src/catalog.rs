@@ -1208,6 +1208,32 @@ pub fn minimax_h3_files(p: &Preset) -> Download {
 /// The MiniMax H3 Image files the catalog knows (found by file name in [`profile_model_downloads`]).
 pub const MINIMAX_H3_DOWNLOADS: &[Download] = &[MINIMAX_H3_UD_Q2_K_XL, MINIMAX_H3_UD_Q3_K_XL, MINIMAX_H3_UD_Q4_K_XL, MINIMAX_H3_Q8_0, MINIMAX_H3_TEXT_ENCODER, MINIMAX_H3_VAE];
 
+// Fork: Ideogram 4.6 dev (`config::IDEOGRAM46`): leejet's GGUF made with stable-diffusion.cpp (ungated),
+// pinned from the Hugging Face API on 2026-12-10. Ideogram 4.6 Non-Commercial licence. Its text encoder is
+// the preset's Qwen3-VL 8B file and its VAE the FLUX.2 file (shared with Qwen-Image 2.1 and FLUX.3).
+pub const IDEOGRAM46_PAGE: &str = "https://huggingface.co/ideogram-ai/Ideogram-4.6-dev";
+/// Its licence, linked before the download.
+pub const IDEOGRAM46_LICENSE: &str = "https://huggingface.co/ideogram-ai/Ideogram-4.6-dev/blob/main/model_licenses/LICENSE-IDEOGRAM-4-6-NON-COMMERCIAL";
+
+/// Ideogram 4.6 dev, 4-bit. Q8_0 (10.1 GB) gave no visible gain on an edit and a poster (RTX 3090,
+/// 2026-12-10), so the smaller file serves every card.
+pub const IDEOGRAM46_Q4_K_M: Download = Download {
+    id: "ideogram46_q4_k_m",
+    label: "Ideogram 4.6 dev Q4_K_M",
+    kind: FileKind::Model,
+    url: "https://huggingface.co/leejet/Ideogram-4.6-dev-GGUF/resolve/b04f25e3dbe125cfbcd83d4eeea372eef9ebd70b/ideogram_4.6-Q4_K_M.gguf",
+    fallback_urls: &[],
+    page: "https://huggingface.co/leejet/Ideogram-4.6-dev-GGUF",
+    size: 5_808_999_520,
+    sha256: "9eab2ae11245f83db74bae76af1a6fae24d68f5de6fdcfb90ff8bd84a4323f0e",
+    dest: "models/ideogram-4.6/ideogram_4.6-Q4_K_M.gguf",
+    provides: &[],
+    engine_tag: None,
+};
+
+/// The Ideogram-only files the catalog knows (found by file name in [`profile_model_downloads`]).
+pub const IDEOGRAM46_DOWNLOADS: &[Download] = &[IDEOGRAM46_Q4_K_M];
+
 // ---------------------------------------------------------------------------------------
 // FLUX.3 Image Klein (fork): sd.cpp's docs/flux3.md, pinned from the Hugging Face API on
 // 2026-10-28. FLUX Kommunity License (non-commercial; commercial outputs for qualifying users).
@@ -1737,7 +1763,7 @@ pub fn downloads_for(p: &Preset, backend: GpuBackend, sdcpp_dir: &Path) -> Vec<D
 pub fn profile_model_downloads(profile: &crate::config::ModelProfile) -> Vec<Download> {
     let qwen = [TURBO_Q4_K_M, TURBO_Q4_K, TURBO_F16, VAE, VAE_ORIGINAL, TEXT_ENCODER_Q4_K_M, TEXT_ENCODER_Q8_0, VISION_PROJECTOR];
     let official: Vec<Download> =
-        qwen.into_iter().chain(KREA2_DOWNLOADS.iter().copied()).chain(MOSS_DOWNLOADS.iter().copied()).chain(FLUX3_DOWNLOADS.iter().copied()).chain(FIBO2_DOWNLOADS.iter().copied()).chain(OMNI_DOWNLOADS.iter().copied()).chain(JUGGERNAUT_DOWNLOADS.iter().copied()).chain(MOSS_FRAME_DOWNLOADS.iter().copied()).chain(SENSENOVA_DOWNLOADS.iter().copied()).chain(MINIMAX_H3_DOWNLOADS.iter().copied()).collect();
+        qwen.into_iter().chain(KREA2_DOWNLOADS.iter().copied()).chain(MOSS_DOWNLOADS.iter().copied()).chain(FLUX3_DOWNLOADS.iter().copied()).chain(FIBO2_DOWNLOADS.iter().copied()).chain(OMNI_DOWNLOADS.iter().copied()).chain(JUGGERNAUT_DOWNLOADS.iter().copied()).chain(MOSS_FRAME_DOWNLOADS.iter().copied()).chain(SENSENOVA_DOWNLOADS.iter().copied()).chain(MINIMAX_H3_DOWNLOADS.iter().copied()).chain(IDEOGRAM46_DOWNLOADS.iter().copied()).collect();
     profile
         .files()
         .into_iter()

@@ -21,6 +21,7 @@ export const TIP_MODELS = [
   "qwen-image-2.1-turbo-f16",
   "qwen-image-2.1-omni",
   "flux-3-image-klein",
+  "ideogram-4.6-dev",
   "fibo-2.0-dev",
   "fibo-2.0-edit-turbo",
   "krea-2-turbo",
@@ -75,6 +76,7 @@ export const MODEL_FACTS: Record<string, ModelFacts> = {
   "qwen-image-2.1-turbo-f16": { speed: "Fast on 16 GB+ cards, slower below", download: "14.2 GB model plus its 8-bit text encoder", licence: "Qwen Research License", commercial: "no" },
   "qwen-image-2.1-omni": { speed: "Fast with its Turbo LoRA (8 steps); 35 steps without it", download: "About 8.4 GB after Qwen-Image 2.1", licence: "Qwen Research License", commercial: "no" },
   "flux-3-image-klein": { speed: "Medium (16 steps)", download: "About 12 GB", licence: "FLUX Kommunity License", commercial: "no" },
+  "ideogram-4.6-dev": { speed: "Fast: about 25 s at 1 MP on an RTX 3090 (12 steps)", download: "5.8 GB after Qwen-Image 2.1 and FLUX.3", licence: "Ideogram 4.6 Non-Commercial License", commercial: "limits" },
   "fibo-2.0-dev": { speed: "Slow (20 steps with CFG)", download: "About 16 GB (about 10 GB after FLUX.3)", licence: "CC BY-NC 4.0", commercial: "no" },
   "fibo-2.0-edit-turbo": { speed: "Fast (4 steps)", download: "About 16 GB (about 10 GB after FLUX.3)", licence: "CC BY-NC 4.0", commercial: "no" },
   "krea-2-turbo": { speed: "Fast (8 steps)", download: "About 18 GB", licence: "Krea 2 Community License", commercial: "limits" },
@@ -118,6 +120,13 @@ export const TASK_GUIDES: Record<TipTask, TaskGuide> = {
         good: "In its maker's tests the best open model for new images; posters and their text come out well, and it is quick for drafts.",
         watch: "Early users report wrong hands and bodies and other artifacts. Non-commercial licence.",
         from: ["maker", "users"],
+      },
+      {
+        id: "ideogram-4.6-dev",
+        tag: "Text and posters",
+        good: "Ideogram's model: posters, logos and signs with text spelled right, also longer lines. Fast at 12 steps; it can edit the result afterwards.",
+        watch: "Not for transparent backgrounds. Non-commercial licence (commercial use only under 1 million USD yearly revenue).",
+        from: ["kokon", "maker"],
       },
       {
         id: "minimax-h3-image",
@@ -207,6 +216,13 @@ export const TASK_GUIDES: Record<TipTask, TaskGuide> = {
         from: ["users"],
       },
       {
+        id: "ideogram-4.6-dev",
+        tag: "Text in photos",
+        good: "Changes a photo and keeps the rest of the scene as it was; good at adding or replacing text and signs. Fast at 12 steps.",
+        watch: "Prompt+ edits from your words alone (it does not see the photo). Non-commercial licence (commercial use only under 1 million USD revenue).",
+        from: ["kokon", "maker"],
+      },
+      {
         id: "fibo-2.0-dev",
         tag: "Full-quality Fibo",
         good: "The same faithful edits as Edit Turbo, from the full model.",
@@ -250,6 +266,13 @@ export const TASK_GUIDES: Record<TipTask, TaskGuide> = {
         good: "Up to 10 images; its maker ranks it first among open models for combining images.",
         watch: "Faces and products can drift from the originals. Non-commercial licence.",
         from: ["maker", "users"],
+      },
+      {
+        id: "ideogram-4.6-dev",
+        tag: "Posters from images",
+        good: "Takes several images as references, so products or people can go into a poster with its text.",
+        watch: "Not tested by Kokon's team with several images yet. Non-commercial licence (commercial use only under 1 million USD revenue).",
+        from: ["maker"],
       },
       {
         id: "fibo-2.0-edit-turbo",
@@ -302,6 +325,13 @@ export const TASK_GUIDES: Record<TipTask, TaskGuide> = {
         good: "Also sees the whole photo while it paints; good for bold new objects.",
         watch: "Early users report wrong hands and bodies at times. Non-commercial licence.",
         from: ["kokon", "users"],
+      },
+      {
+        id: "ideogram-4.6-dev",
+        tag: "Text in an area",
+        good: "Repaints the painted area, for example new lettering on a sign.",
+        watch: "Plain inpainting, not tested by Kokon's team yet. Non-commercial licence.",
+        from: ["maker"],
       },
       {
         id: "fibo-2.0-edit-turbo",
@@ -384,6 +414,13 @@ export const TASK_GUIDES: Record<TipTask, TaskGuide> = {
         from: ["kokon"],
       },
       {
+        id: "ideogram-4.6-dev",
+        tag: "Ideogram",
+        good: "Fills the new border with Ideogram's look, fast at 12 steps.",
+        watch: "Plain inpainting, not tested by Kokon's team yet. Non-commercial licence.",
+        from: ["maker"],
+      },
+      {
         id: "krea-2-turbo",
         tag: "Best looks",
         good: "Plain outpainting with Krea's look, up to 2K.",
@@ -457,6 +494,7 @@ export const SOURCES: { label: string; url: string }[] = [
   { label: "Qwen-Image 2.1 (Qwen blog)", url: "https://alibabacloud.com/blog/qwen-image-2-1-compact-efficient-and-unified-image-creation_603586" },
   { label: "Qwen-Image 2.1: early tests and user reports (AIREITER)", url: "https://aireiter.com/blog/qwen-image-2-1-review-tested-local-vram-license" },
   { label: "Qwen-Image 2.1: Reddit reports (AirMore)", url: "https://airmore.ai/ai-review/qwen-image-2-1-review" },
+  { label: "Ideogram 4.6 dev (Ideogram)", url: "https://huggingface.co/ideogram-ai/Ideogram-4.6-dev" },
   { label: "FLUX.3 Image Klein in ComfyUI (Comfy)", url: "https://blog.comfy.org/p/flux-3-image-klein-in-comfyui-56b" },
   { label: "FLUX.3 Image Klein: typography and editing tests (AIREITER)", url: "https://aireiter.com/blog/flux-3-image-klein-review-tested" },
   { label: "Krea 2 technical report (Krea)", url: "https://krea.ai/blog/krea-2-technical-report" },

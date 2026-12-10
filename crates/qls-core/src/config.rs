@@ -127,8 +127,15 @@ pub const MINIMAX_H3: &str = "minimax-h3-image";
 pub const MINIMAX_H3_PROFILE_ID: &str = "minimax-h3-image";
 /// sd.cpp's `minimax-h3-image` sigma preset (examples/common/common.cpp): MiniMax's 6-step schedule.
 pub const MINIMAX_H3_IMAGE_SIGMAS: [f32; 7] = [1.0, 0.967_523_7, 0.887_548_5, 0.75, 0.532_773_9, 0.232_008_87, 0.0];
+/// Fork: Ideogram 4.6 dev (ideogram-ai/Ideogram-4.6-dev, Ideogram 4.6 Non-Commercial licence): Ideogram's
+/// image model, strong at text and posters, for new images and edits with one or more reference images
+/// (engine support since sd.cpp #2565). leejet's GGUF, Qwen-Image 2.1's Qwen3-VL 8B text encoder and the
+/// FLUX.2 VAE (shared files). 12 steps at CFG 1, Euler with the engine's logit-normal schedule (its default
+/// for the model, so Kokon sends no scheduler).
+pub const IDEOGRAM46: &str = "ideogram-4.6-dev";
+pub const IDEOGRAM46_PROFILE_ID: &str = "ideogram-4.6-dev";
 /// Models from the catalog besides Qwen-Image 2.1, in the order Settings lists them.
-pub const EXTRA_CATALOG_PROFILES: &[&str] = &[QWEN_F16_PROFILE_ID, OMNI_PROFILE_ID, FLUX3_PROFILE_ID, FIBO2_DEV_PROFILE_ID, FIBO2_EDIT_PROFILE_ID, KREA2_PROFILE_ID, MOSS_PROFILE_ID, JUGGERNAUT_PROFILE_ID, MOSS_FRAME_PROFILE_ID, SENSENOVA_PROFILE_ID, MINIMAX_H3_PROFILE_ID];
+pub const EXTRA_CATALOG_PROFILES: &[&str] = &[QWEN_F16_PROFILE_ID, OMNI_PROFILE_ID, FLUX3_PROFILE_ID, IDEOGRAM46_PROFILE_ID, FIBO2_DEV_PROFILE_ID, FIBO2_EDIT_PROFILE_ID, KREA2_PROFILE_ID, MOSS_PROFILE_ID, JUGGERNAUT_PROFILE_ID, MOSS_FRAME_PROFILE_ID, SENSENOVA_PROFILE_ID, MINIMAX_H3_PROFILE_ID];
 
 /// Where the text encoder's weights live. Compute always runs on the selected GPU except
 /// for `Cpu`, which also computes on the CPU (slow for image editing, measured ~35×).
@@ -444,6 +451,15 @@ impl RecommendedSettings {
             cfg_scale: 1.0,
             ..Self::sensenova_u16()
         }
+    }
+
+    /// Fork: Ideogram 4.6 dev (sd.cpp's docs/models/ideogram4.md and its server recipe ideogram4-6): 12 steps
+    /// at CFG 1, Euler, the engine's logit-normal schedule, sizes a multiple of 16, about 1 MP. Edits take
+    /// the photo and further images as references in the image model (not seen by the text encoder).
+    /// Measured on an RTX 3090 (Windows 11, CUDA, 2026-12-10): a 1152×832 edit and a 1024² poster in about
+    /// 25 s each with the Q4_K_M file, text spelled right. The larger tiers are not measured yet.
+    pub fn ideogram46() -> Self {
+        Self { steps: 12, layout: crate::layout::LayoutStyle::Words, ..Self::flux3_klein() }
     }
 
     /// Fibo 2.0 Dev (sd.cpp's docs/fibo2.md and its server recipe fibo2-dev): 20 steps at CFG 5,
@@ -860,6 +876,26 @@ impl ModelProfile {
         }
     }
 
+    /// Fork: Ideogram 4.6 dev: leejet's Q4_K_M GGUF (5.8 GB), with the hardware preset's Qwen3-VL 8B text
+    /// encoder and the FLUX.2 VAE (the files Qwen-Image 2.1 and FLUX.3 use, downloaded once).
+    pub fn ideogram46(sdcpp_dir: &Path, preset: &crate::catalog::Preset) -> Self {
+        Self {
+            id: IDEOGRAM46_PROFILE_ID.into(),
+            display_name: "Ideogram 4.6 dev Q4_K_M".into(),
+            model: IDEOGRAM46.into(),
+            source: ProfileSource::Official,
+            scan_dir: None,
+            diffusion_model: crate::catalog::IDEOGRAM46_Q4_K_M.path(sdcpp_dir),
+            vae: crate::catalog::MOSS_VAE.path(sdcpp_dir),
+            text_encoder: preset.text_encoder.path(sdcpp_dir),
+            vision_projector: None,
+            tokenizer: None,
+            backend_args: vec![],
+            recommended_settings: RecommendedSettings::ideogram46(),
+            capabilities: ProfileCapabilities::flux3_klein(),
+        }
+    }
+
     /// The Fibo 2.0 files for a hardware preset (`catalog::fibo2_files`): realrebelai's GGUF of Dev or
     /// Edit Turbo, with the Qwen3-VL 4B text encoder, its vision projector and the FLUX.2 VAE that
     /// FLUX.3 Image Klein uses (the same files).
@@ -896,6 +932,7 @@ impl ModelProfile {
             QWEN_F16_PROFILE_ID => Some(Self::qwen21_f16(sdcpp_dir)),
             OMNI_PROFILE_ID => Some(Self::qwen21_omni(sdcpp_dir, preset)),
             FLUX3_PROFILE_ID => Some(Self::flux3(sdcpp_dir, preset)),
+            IDEOGRAM46_PROFILE_ID => Some(Self::ideogram46(sdcpp_dir, preset)),
             KREA2_PROFILE_ID => Some(Self::krea2(sdcpp_dir, preset)),
             MOSS_PROFILE_ID => Some(Self::moss(sdcpp_dir, preset)),
             JUGGERNAUT_PROFILE_ID => Some(Self::juggernaut_moss_turbo(sdcpp_dir, preset)),
@@ -1247,6 +1284,7 @@ pub fn model_name(model: &str) -> String {
         MOSS_FRAME => "Moss-Frame".into(),
         SENSENOVA_U16 => "SenseNova U1.6".into(),
         MINIMAX_H3 => "MiniMax H3 Image".into(),
+        IDEOGRAM46 => "Ideogram 4.6 dev".into(),
         QWEN_IMAGE_21 | "" => "Qwen-Image 2.1".into(),
         QWEN_OMNI => "Qwen-Image 2.1 Uncensored Omni".into(),
         other => other.into(),
