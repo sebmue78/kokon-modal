@@ -124,6 +124,10 @@ pub struct ImgGenRequest {
     /// Fork: vid_gen's container quality (0–100); with `video_frames` only.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub output_compression: Option<u32>,
+    /// Fork: Layer+ (Ming-Image-Layer): this many layers besides the whole picture; the engine returns
+    /// the whole picture first, then the layers.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub qwen_image_layers: Option<u32>,
 }
 
 /// Fork: MiniMax H3 is a video model: 5 frames are the fewest it makes (its frame counts are 5 + 17k,
@@ -870,6 +874,7 @@ mod tests {
             embed_image_metadata: false,
             video_frames: None,
             output_compression: None,
+            qwen_image_layers: None,
         };
         let v: serde_json::Value = serde_json::to_value(&req).unwrap();
         assert!(v.get("video_frames").is_none() && v.get("output_compression").is_none());

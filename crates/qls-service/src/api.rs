@@ -82,6 +82,8 @@ pub fn router(state: Arc<AppState>, lan: bool) -> Router {
         .route("/upscalers/{name}/download", post(download_upscaler))
         .route("/prompt-writer", get(prompt_writer_status).delete(remove_prompt_writer))
         .route("/prompt-writer/download", post(download_prompt_writer))
+        .route("/layers-plus", get(layers_plus_status).delete(remove_layers_plus))
+        .route("/layers-plus/download", post(download_layers_plus))
         .route("/matte", get(matte_status).post(matte_image))
         .route("/matte/download", post(matte_download))
         .route("/matte/cancel", post(matte_cancel))
@@ -575,6 +577,46 @@ async fn remove_prompt_writer(State(s): St) -> ApiResult<Json<Value>> {
     Ok(Json(json!({ "freed_bytes": freed })))
 }
 
+/// Fork: Layer+'s files (layers_plus.rs): which are there and how much is still to download.
+async fn layers_plus_status(State(s): St) -> Json<Value> {
+    let cfg = s.engine.config();
+    let all = catalog::MING_LAYER_DOWNLOADS;
+    let missing: u64 = all.iter().filter(|d| !d.is_present(&cfg.sdcpp_dir)).map(|d| d.size).sum();
+    Json(json!({
+        "installed": missing == 0,
+        "missing_bytes": missing,
+        "total_bytes": all.iter().map(|d| d.size).sum::<u64>(),
+        "page": catalog::MING_LAYER_PAGE,
+    }))
+}
+
+/// Fork: downloads what Layer+ still needs (progress in `/setup/install`).
+async fn download_layers_plus(State(s): St) -> ApiResult<Json<Value>> {
+    let cfg = s.engine.config();
+    let missing: Vec<_> = catalog::MING_LAYER_DOWNLOADS.iter().copied().filter(|d| !d.is_present(&cfg.sdcpp_dir)).collect();
+    if !missing.is_empty() {
+        s.engine.installer.start(cfg.sdcpp_dir.clone(), "layers-plus", missing, Box::new(|_| {}))?;
+    }
+    Ok(Json(serde_json::to_value(s.engine.installer.status()).unwrap()))
+}
+
+/// Fork: deletes Layer+'s files.
+async fn remove_layers_plus(State(s): St) -> ApiResult<Json<Value>> {
+    if s.engine.installer.is_running() {
+        return Err(AppError::invalid("Wait for the download to finish.").into());
+    }
+    let cfg = s.engine.config();
+    let mut freed = 0;
+    for d in catalog::MING_LAYER_DOWNLOADS {
+        let path = d.path(&cfg.sdcpp_dir);
+        if let Ok(m) = std::fs::metadata(&path) {
+            std::fs::remove_file(&path).map_err(|e| AppError::io("delete Layer+", &path, e))?;
+            freed += m.len();
+        }
+    }
+    Ok(Json(json!({ "freed_bytes": freed })))
+}
+
 fn dir_size(dir: &std::path::Path) -> u64 {
     std::fs::read_dir(dir)
         .map(|rd| rd.flatten().map(|e| match e.file_type() { Ok(t) if t.is_dir() => dir_size(&e.path()), _ => e.metadata().map(|m| m.len()).unwrap_or(0) }).sum())
@@ -725,7 +767,7 @@ async fn enhancer_defaults() -> Json<Value> {
     // general ones of each kind (Settings shows what a model uses without its own).
     use qls_core::config::*;
     let mut models = serde_json::Map::new();
-    for m in [QWEN_IMAGE_21, QWEN_OMNI, FLUX3_KLEIN, KREA2_TURBO, FIBO2_DEV, FIBO2_EDIT, MOSS_IMAGE_SFT, JUGGERNAUT_MOSS_TURBO, MOSS_FRAME, SENSENOVA_U16, MINIMAX_H3] {
+    for m in [QWEN_IMAGE_21, QWEN_OMNI, FLUX3_KLEIN, KREA2_TURBO, FIBO2_DEV, FIBO2_EDIT, MOSS_IMAGE_SFT, JUGGERNAUT_MOSS_TURBO, MOSS_FRAME, SENSENOVA_U16, MINIMAX_H3, IDEOGRAM46] {
         let kinds: serde_json::Map<String, Value> =
             enhancer::PromptKind::ALL.iter().filter_map(|k| enhancer::model_prompt(m, *k).map(|p| (k.key().to_string(), json!(p)))).collect();
         if !kinds.is_empty() {

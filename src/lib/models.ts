@@ -42,6 +42,16 @@ export const CATALOG_MODELS: Record<string, CatalogModel> = {
     about:
       "Black Forest Labs' 5.6B model, 16 steps: new images, edits of a whole photo and combining up to 10 images; brushed changes are plain inpainting. Turn on Prompt+ for best results. FLUX Kommunity License: non-commercial use, commercial outputs only for qualifying users.",
   },
+  // Ideogram's model: text and posters, edits with references; non-commercial licence (notice).
+  "ideogram-4.6-dev": {
+    name: "Ideogram 4.6",
+    full: "Ideogram 4.6 dev",
+    hint: "Text and posters: new images, edits of a whole photo and combining images (non-commercial license)",
+    about:
+      "Ideogram's open image model, strong at text, posters and logos, 12 steps without CFG (about 25 s at 1 MP on an RTX 3090): new images, edits of a whole photo and combining images; brushed changes and Expand are plain inpainting. A 5.8 GB download; it shares the text encoder with Qwen-Image 2.1 and the decoder with FLUX.3. Ideogram 4.6 Non-Commercial License.",
+    notice:
+      "Ideogram 4.6 Non-Commercial License: free for non-commercial use; commercial use only for people and companies under 1 million USD yearly revenue, and where the law asks for it, AI-made images must be labelled. Read the terms (huggingface.co/ideogram-ai/Ideogram-4.6-dev) before you use it.",
+  },
   "fibo-2.0-dev": {
     name: "Fibo 2.0 Dev",
     full: "Fibo 2.0 Dev",

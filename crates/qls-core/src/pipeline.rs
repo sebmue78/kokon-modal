@@ -378,6 +378,7 @@ pub fn prepare(plan: &Plan, prompt: &str, seed: i64, images: &[LoadedImage], mas
         embed_image_metadata: false,
         video_frames: None,
         output_compression: None,
+        qwen_image_layers: None,
     };
     let mut kind = PostKind::Plain;
     let mut enhancer = None;

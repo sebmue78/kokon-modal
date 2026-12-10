@@ -595,6 +595,10 @@ pre.diag { font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; font
 .layers-view { display: flex; align-items: center; gap: 4px; margin-top: 8px; }
 .layers-view span { color: var(--text-2); margin-right: 4px; }
 .layers-opt { display: flex; align-items: center; gap: 8px; color: var(--text-2); }
+.layers-describe { display: flex; flex-direction: column; gap: 6px; color: var(--text-2); }
+.layers-describe textarea { width: 100%; resize: vertical; font: inherit; color: var(--text); background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 8px; }
+.layers-plus-bar { flex: 0 0 160px; height: 6px; border-radius: 3px; background: var(--surface-3); overflow: hidden; }
+.layers-plus-bar > span { display: block; height: 100%; background: var(--invert-bg); transition: width 0.4s ease; }
 .layers-opt input[type="range"] { flex: 1; }
 .layers-help { color: var(--text-3); line-height: 1.45; margin: 4px 0; }
 .layer-pct.doc-stretched { color: var(--okay); font-weight: 600; margin-right: 4px; }

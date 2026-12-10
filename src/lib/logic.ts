@@ -661,6 +661,41 @@ export function jobPercent(j: JobView, c: JobClock): number {
   return Math.min(99, (100 * c.elapsed) / (c.elapsed + jobSecondsLeft(j, c)));
 }
 
+/** Fork: Layer+'s progress (0..1) and label from its job and the seconds spent in the current
+ * phase. Loading the model (about 19 GB the first time) takes the first 30 %, reading the image and
+ * prompt to 40 %, the steps to 90 %, decoding the layers and saving the rest. Phases without
+ * steps creep towards their end, so the bar never stops. */
+export function layersPlusProgress(j: JobView, inPhase: number): { frac: number; text: string } {
+  const creep = (from: number, to: number, typical: number) => from + (to - from) * (1 - Math.exp(-inPhase / typical));
+  switch (j.status) {
+    case "queued":
+      return { frac: 0, text: "waiting for the job before it" };
+    case "preparing":
+    case "starting_backend":
+      return { frac: creep(0.02, 0.3, 60), text: "loading the model" };
+    case "saving":
+      return { frac: creep(0.95, 0.99, 3), text: "saving the layers" };
+    case "done":
+      return { frac: 1, text: "done" };
+    case "failed":
+    case "cancelled":
+      return { frac: 0, text: j.status };
+  }
+  switch (j.stage) {
+    case "generating":
+      if (j.step && j.step[1] > 0) {
+        const left = j.seconds_per_step ? ` · about ${Math.max(1, Math.round((j.step[1] - j.step[0]) * j.seconds_per_step))} s left` : "";
+        return { frac: 0.4 + (0.5 * j.step[0]) / j.step[1], text: `step ${j.step[0]} of ${j.step[1]}${left}` };
+      }
+      return { frac: 0.4, text: "drawing the layers" };
+    case "decoding":
+    case "finishing":
+      return { frac: creep(0.9, 0.95, 10), text: "decoding the layers" };
+    default:
+      return { frac: creep(0.3, 0.4, 15), text: "reading the image" };
+  }
+}
+
 /** Time left to show, only once the engine's own pace is known (steps or tiles running). */
 export function remainingSeconds(j: JobView, c: JobClock): number | null {
   if (j.status !== "running" || !j.step || !j.seconds_per_step) return null;

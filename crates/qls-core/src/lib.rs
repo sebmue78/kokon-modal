@@ -6,6 +6,8 @@ pub mod enhancer;
 pub mod engine_manifest;
 pub mod error;
 pub mod examples;
+pub mod face;
+pub mod layers_plus;
 pub mod geometry;
 pub mod gguf_head;
 pub mod hdr;
@@ -50,3 +52,5 @@ mod fibo2_tests;
 mod sensenova_tests;
 #[cfg(test)]
 mod minimax_tests;
+#[cfg(test)]
+mod ideogram_tests;

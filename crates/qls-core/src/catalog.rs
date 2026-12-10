@@ -29,7 +29,7 @@ pub enum FileKind {
 /// Release of the engine builds below. Written into [`ENGINE_MARKER`] after extraction, so an
 /// engine of another release (files present, marker missing or different) is updated. A newer
 /// release published in the engine manifest replaces these at runtime ([`engine_tag`]).
-pub const ENGINE_TAG: &str = "kokon-1176-230f533";
+pub const ENGINE_TAG: &str = "kokon-1179-0ee5443";
 /// Kokon Modal's stable-diffusion.cpp fork: its own engine builds since 1.0 (upstream plus Kokon's
 /// patches, `.github/workflows/kokon.yml` on branch `kokon-next`). Manifest releases must come from here.
 pub const ENGINE_REPO: &str = "https://github.com/sebmue78/stable-diffusion.cpp";
@@ -149,7 +149,7 @@ impl Download {
 /// (smoke-tested on Ubuntu 22.04/24.04, Debian 12, Fedora 40/42); macOS for 15.0, universal, built
 /// on GitHub's Intel Macs (the Apple Silicon runners were not available to the fork).
 /// Sizes and SHA-256 from GitHub's asset digests.
-const KOKON_RELEASE: &str = "https://github.com/sebmue78/stable-diffusion.cpp/releases/tag/kokon-1176-230f533";
+const KOKON_RELEASE: &str = "https://github.com/sebmue78/stable-diffusion.cpp/releases/tag/kokon-1179-0ee5443";
 /// Upstream release the Windows CUDA runtime comes from (CUDA 12.8.1, the version the engines
 /// are built with).
 #[cfg(not(target_os = "linux"))]
@@ -164,12 +164,12 @@ pub const ENGINE_CUDA: Download = Download {
     id: "engine_cuda",
     label: "stable-diffusion.cpp (CUDA 12)",
     kind: FileKind::Engine,
-    url: "https://github.com/sebmue78/stable-diffusion.cpp/releases/download/kokon-1176-230f533/sd-kokon-230f533-bin-win-cuda12-x64.zip",
+    url: "https://github.com/sebmue78/stable-diffusion.cpp/releases/download/kokon-1179-0ee5443/sd-kokon-0ee5443-bin-win-cuda12-x64.zip",
     fallback_urls: &[],
     page: KOKON_RELEASE,
     size: WIN_CUDA_SIZE,
     sha256: WIN_CUDA_SHA256,
-    dest: "sd-kokon-230f533-bin-win-cuda12-x64.zip",
+    dest: "sd-kokon-0ee5443-bin-win-cuda12-x64.zip",
     provides: &["sd-server.exe", "stable-diffusion.dll", "ggml-cuda.dll"],
     engine_tag: Some(ENGINE_TAG),
 };
@@ -198,12 +198,12 @@ pub const ENGINE_VULKAN: Download = Download {
     id: "engine_vulkan",
     label: "stable-diffusion.cpp (Vulkan)",
     kind: FileKind::Engine,
-    url: "https://github.com/sebmue78/stable-diffusion.cpp/releases/download/kokon-1176-230f533/sd-kokon-230f533-bin-win-vulkan-x64.zip",
+    url: "https://github.com/sebmue78/stable-diffusion.cpp/releases/download/kokon-1179-0ee5443/sd-kokon-0ee5443-bin-win-vulkan-x64.zip",
     fallback_urls: &[],
     page: KOKON_RELEASE,
     size: WIN_VULKAN_SIZE,
     sha256: WIN_VULKAN_SHA256,
-    dest: "engine-vulkan/sd-kokon-230f533-bin-win-vulkan-x64.zip",
+    dest: "engine-vulkan/sd-kokon-0ee5443-bin-win-vulkan-x64.zip",
     provides: &["engine-vulkan/sd-server.exe", "engine-vulkan/stable-diffusion.dll", "engine-vulkan/ggml-vulkan.dll"],
     engine_tag: Some(ENGINE_TAG),
 };
@@ -215,12 +215,12 @@ pub const ENGINE_CUDA: Download = Download {
     id: "engine_cuda",
     label: "stable-diffusion.cpp (CUDA 12)",
     kind: FileKind::Engine,
-    url: "https://github.com/sebmue78/stable-diffusion.cpp/releases/download/kokon-1176-230f533/sd-kokon-230f533-bin-Linux-Ubuntu-22.04-x86_64-cuda12.zip",
+    url: "https://github.com/sebmue78/stable-diffusion.cpp/releases/download/kokon-1179-0ee5443/sd-kokon-0ee5443-bin-Linux-Ubuntu-22.04-x86_64-cuda12.zip",
     fallback_urls: &[],
     page: KOKON_RELEASE,
     size: LINUX_CUDA_SIZE,
     sha256: LINUX_CUDA_SHA256,
-    dest: "sd-kokon-230f533-bin-Linux-Ubuntu-22.04-x86_64-cuda12.zip",
+    dest: "sd-kokon-0ee5443-bin-Linux-Ubuntu-22.04-x86_64-cuda12.zip",
     provides: &["sd-server", "libstable-diffusion.so", "libggml-cuda.so"],
     engine_tag: Some(ENGINE_TAG),
 };
@@ -247,12 +247,12 @@ pub const ENGINE_VULKAN: Download = Download {
     id: "engine_vulkan",
     label: "stable-diffusion.cpp (Vulkan)",
     kind: FileKind::Engine,
-    url: "https://github.com/sebmue78/stable-diffusion.cpp/releases/download/kokon-1176-230f533/sd-kokon-230f533-bin-Linux-Ubuntu-22.04-x86_64-vulkan.zip",
+    url: "https://github.com/sebmue78/stable-diffusion.cpp/releases/download/kokon-1179-0ee5443/sd-kokon-0ee5443-bin-Linux-Ubuntu-22.04-x86_64-vulkan.zip",
     fallback_urls: &[],
     page: KOKON_RELEASE,
     size: LINUX_VULKAN_SIZE,
     sha256: LINUX_VULKAN_SHA256,
-    dest: "engine-vulkan/sd-kokon-230f533-bin-Linux-Ubuntu-22.04-x86_64-vulkan.zip",
+    dest: "engine-vulkan/sd-kokon-0ee5443-bin-Linux-Ubuntu-22.04-x86_64-vulkan.zip",
     provides: &["engine-vulkan/sd-server", "engine-vulkan/libstable-diffusion.so", "engine-vulkan/libggml-vulkan.so"],
     engine_tag: Some(ENGINE_TAG),
 };
@@ -263,35 +263,35 @@ pub const ENGINE_METAL: Download = Download {
     id: "engine_metal",
     label: "stable-diffusion.cpp (Metal)",
     kind: FileKind::Engine,
-    url: "https://github.com/sebmue78/stable-diffusion.cpp/releases/download/kokon-1176-230f533/sd-kokon-230f533-bin-Darwin-macOS-15.0-universal.zip",
+    url: "https://github.com/sebmue78/stable-diffusion.cpp/releases/download/kokon-1179-0ee5443/sd-kokon-0ee5443-bin-Darwin-macOS-15.0-universal.zip",
     fallback_urls: &[],
     page: KOKON_RELEASE,
     size: MACOS_METAL_SIZE,
     sha256: MACOS_METAL_SHA256,
-    dest: "engine-metal/sd-kokon-230f533-bin-Darwin-macOS-15.0-universal.zip",
+    dest: "engine-metal/sd-kokon-0ee5443-bin-Darwin-macOS-15.0-universal.zip",
     provides: &["engine-metal/sd-server", "engine-metal/libstable-diffusion.dylib"],
     engine_tag: Some(ENGINE_TAG),
 };
 
-// From the kokon-1176-230f533 release (GitHub asset digests, run 47094162521).
+// From the kokon-1179-0ee5443 release (GitHub asset digests, run 48618868979).
 #[cfg(not(target_os = "linux"))]
-const WIN_CUDA_SIZE: u64 = 428_207_398;
+const WIN_CUDA_SIZE: u64 = 428_228_600;
 #[cfg(not(target_os = "linux"))]
-const WIN_CUDA_SHA256: &str = "9b62e81dc0d01d2b3bb5db419e6e2ec8f804627fac8bb3510f869e2d46b6d5bf";
+const WIN_CUDA_SHA256: &str = "03c809be416cf6047dc1fbbaa2d43f58f6a3446d3dbf5feb37e6bc4e114aa530";
 #[cfg(not(target_os = "linux"))]
-const WIN_VULKAN_SIZE: u64 = 31_241_426;
+const WIN_VULKAN_SIZE: u64 = 31_252_730;
 #[cfg(not(target_os = "linux"))]
-const WIN_VULKAN_SHA256: &str = "7ad24f89fc103875dc17e33cc44661c628b8455be7009d2dafe6aff3f13f1ad6";
+const WIN_VULKAN_SHA256: &str = "eb9a0d066174c7fc7baea0e0bc4e1f0f4c7da060ba2469c9970204f517fe1e80";
 #[cfg(target_os = "linux")]
-const LINUX_CUDA_SIZE: u64 = 439_856_231;
+const LINUX_CUDA_SIZE: u64 = 439_919_631;
 #[cfg(target_os = "linux")]
-const LINUX_CUDA_SHA256: &str = "8806dc5daf9d7649cfc6e25777f631d4c910622e8834cc078987b94ab9742d71";
+const LINUX_CUDA_SHA256: &str = "22865ae6b46e787766dbd460ba76fcc68b7b49f27dde7ab8989ee8c8553c3b14";
 #[cfg(target_os = "linux")]
-const LINUX_VULKAN_SIZE: u64 = 41_974_434;
+const LINUX_VULKAN_SIZE: u64 = 41_988_570;
 #[cfg(target_os = "linux")]
-const LINUX_VULKAN_SHA256: &str = "3e3f9103b42228b5a79f2ab0a53504951b9864af212890ba61342b27b0b81e83";
-const MACOS_METAL_SIZE: u64 = 43_203_357;
-const MACOS_METAL_SHA256: &str = "da62200330a9efd1bcf404b8f874e8e7f38e26ae9b271b2f2ddf2914a266da82";
+const LINUX_VULKAN_SHA256: &str = "0f2de5899a80620bba3e65b664b50085dd97f9b773a5097da56d788a35a1f7b4";
+const MACOS_METAL_SIZE: u64 = 43_231_184;
+const MACOS_METAL_SHA256: &str = "e664f5092b2fdfb69bad2290b2026ec8b7f902aaf7935210edb603a59bca3a48";
 
 /// The engine files of a backend, in download order: the engine manifest's release when one
 /// newer than the built-in pins was applied ([`apply_engine_release`]), else the pins.
@@ -950,6 +950,74 @@ pub const MOSS_FRAME: Download = Download {
 /// The Moss-Frame files the catalog knows (found by file name in [`profile_model_downloads`]).
 pub const MOSS_FRAME_DOWNLOADS: &[Download] = &[MOSS_FRAME];
 
+// ---------------------------------------------------------------------------------------
+// Fork: Layer+ (layers_plus.rs): Ming-Image-0.2-Design-Layer (inclusionAI, MIT), pinned from the
+// Hugging Face API on 2026-12-09. The text encoder is our Q4_K_M GGUF of Comfy-Org's BF16 file
+// (sd-cli -M convert, recipe on its model card); on an RTX 3090 its layers differ from BF16's by
+// under 0.6 of 255. Diffusion model and VAE are Comfy-Org's, the tokenizer inclusionAI's.
+// ---------------------------------------------------------------------------------------
+
+pub const MING_LAYER_PAGE: &str = "https://huggingface.co/sebmue/Ming-Image-0.2-Design-Layer-GGUF";
+
+pub const MING_LAYER_DIT: Download = Download {
+    id: "ming_layer_dit",
+    label: "Layer+ image model (Ming-Image-0.2-Design-Layer, INT8)",
+    kind: FileKind::Model,
+    url: "https://huggingface.co/Comfy-Org/Ming-Image/resolve/6d403d8d73dcad7de33d60c856ceeb1e6a90e591/diffusion_models/ming_image_0.2_design_layer_int8_convrot.safetensors",
+    fallback_urls: &[],
+    page: "https://huggingface.co/Comfy-Org/Ming-Image",
+    size: 6_175_255_481,
+    sha256: "b5fab38660e0350634a199a04f39b019ec5fe0d134b60934a3541bf28dd5b86f",
+    dest: "models/ming-layer/ming_image_0.2_design_layer_int8_convrot.safetensors",
+    provides: &[],
+    engine_tag: None,
+};
+
+pub const MING_LAYER_TEXT_ENCODER: Download = Download {
+    id: "ming_layer_te",
+    label: "Layer+ text encoder (Ling-mini 2.0 layer, Q4_K_M)",
+    kind: FileKind::Model,
+    url: "https://huggingface.co/sebmue/Ming-Image-0.2-Design-Layer-GGUF/resolve/21d16b8daec927d8e11f380e9f457814e186afd1/ming_image_0.2_ling_mini_2.0_layer_Q4_K_M.gguf",
+    fallback_urls: &[],
+    page: MING_LAYER_PAGE,
+    size: 12_300_020_544,
+    sha256: "c7019318f5e8679434a37c4cebcc6edd621a127633923b0df8ff7ac6f8c84871",
+    dest: "models/ming-layer/ming_image_0.2_ling_mini_2.0_layer_Q4_K_M.gguf",
+    provides: &[],
+    engine_tag: None,
+};
+
+pub const MING_LAYER_VAE: Download = Download {
+    id: "ming_layer_vae",
+    label: "Layer+ VAE (Ming-Image)",
+    kind: FileKind::Model,
+    url: "https://huggingface.co/Comfy-Org/Ming-Image/resolve/6d403d8d73dcad7de33d60c856ceeb1e6a90e591/vae/ming_image_vae_bf16.safetensors",
+    fallback_urls: &[],
+    page: "https://huggingface.co/Comfy-Org/Ming-Image",
+    size: 253_816_696,
+    sha256: "7f5bed402dc8c77dc2e0ab1929a85d4df433b7cf7b599dfa8c353da98db0b90a",
+    dest: "models/ming-layer/ming_image_vae_bf16.safetensors",
+    provides: &[],
+    engine_tag: None,
+};
+
+pub const MING_LAYER_TOKENIZER: Download = Download {
+    id: "ming_layer_tokenizer",
+    label: "Layer+ tokenizer (Ming-Image-0.2-Design-Layer)",
+    kind: FileKind::Model,
+    url: "https://huggingface.co/inclusionAI/Ming-Image-0.2-Design-Layer/resolve/8cee63bf56703672f8a3a3b0a92fb34b9424d1ec/mllm/tokenizer.json",
+    fallback_urls: &[],
+    page: "https://huggingface.co/inclusionAI/Ming-Image-0.2-Design-Layer",
+    size: 12_210_708,
+    sha256: "e4f5fe09e7484071da5fa93cfb82f7db15c0ebf9b6ee9821599c5a997563ee96",
+    dest: "models/ming-layer/tokenizer.json",
+    provides: &[],
+    engine_tag: None,
+};
+
+/// Everything Layer+ needs, fetched from the Layers lab (not part of any model).
+pub const MING_LAYER_DOWNLOADS: &[Download] = &[MING_LAYER_TEXT_ENCODER, MING_LAYER_DIT, MING_LAYER_VAE, MING_LAYER_TOKENIZER];
+
 /// Downloads that are converted into their `dest` after the download (the INT8 file is deleted then).
 const CONVERTED: &[&str] = &[MOSS_FRAME.id];
 
@@ -1140,6 +1208,32 @@ pub fn minimax_h3_files(p: &Preset) -> Download {
 /// The MiniMax H3 Image files the catalog knows (found by file name in [`profile_model_downloads`]).
 pub const MINIMAX_H3_DOWNLOADS: &[Download] = &[MINIMAX_H3_UD_Q2_K_XL, MINIMAX_H3_UD_Q3_K_XL, MINIMAX_H3_UD_Q4_K_XL, MINIMAX_H3_Q8_0, MINIMAX_H3_TEXT_ENCODER, MINIMAX_H3_VAE];
 
+// Fork: Ideogram 4.6 dev (`config::IDEOGRAM46`): leejet's GGUF made with stable-diffusion.cpp (ungated),
+// pinned from the Hugging Face API on 2026-12-10. Ideogram 4.6 Non-Commercial licence. Its text encoder is
+// the preset's Qwen3-VL 8B file and its VAE the FLUX.2 file (shared with Qwen-Image 2.1 and FLUX.3).
+pub const IDEOGRAM46_PAGE: &str = "https://huggingface.co/ideogram-ai/Ideogram-4.6-dev";
+/// Its licence, linked before the download.
+pub const IDEOGRAM46_LICENSE: &str = "https://huggingface.co/ideogram-ai/Ideogram-4.6-dev/blob/main/model_licenses/LICENSE-IDEOGRAM-4-6-NON-COMMERCIAL";
+
+/// Ideogram 4.6 dev, 4-bit. Q8_0 (10.1 GB) gave no visible gain on an edit and a poster (RTX 3090,
+/// 2026-12-10), so the smaller file serves every card.
+pub const IDEOGRAM46_Q4_K_M: Download = Download {
+    id: "ideogram46_q4_k_m",
+    label: "Ideogram 4.6 dev Q4_K_M",
+    kind: FileKind::Model,
+    url: "https://huggingface.co/leejet/Ideogram-4.6-dev-GGUF/resolve/b04f25e3dbe125cfbcd83d4eeea372eef9ebd70b/ideogram_4.6-Q4_K_M.gguf",
+    fallback_urls: &[],
+    page: "https://huggingface.co/leejet/Ideogram-4.6-dev-GGUF",
+    size: 5_808_999_520,
+    sha256: "9eab2ae11245f83db74bae76af1a6fae24d68f5de6fdcfb90ff8bd84a4323f0e",
+    dest: "models/ideogram-4.6/ideogram_4.6-Q4_K_M.gguf",
+    provides: &[],
+    engine_tag: None,
+};
+
+/// The Ideogram-only files the catalog knows (found by file name in [`profile_model_downloads`]).
+pub const IDEOGRAM46_DOWNLOADS: &[Download] = &[IDEOGRAM46_Q4_K_M];
+
 // ---------------------------------------------------------------------------------------
 // FLUX.3 Image Klein (fork): sd.cpp's docs/flux3.md, pinned from the Hugging Face API on
 // 2026-10-28. FLUX Kommunity License (non-commercial; commercial outputs for qualifying users).
@@ -1282,6 +1376,23 @@ pub const UPSCALER: Download = Download {
     size: 17_213_494,
     sha256: "c60dbfc7e6f7d27e03517d1bec3f3cbd16e8cd4288eefd1358952f73f8497ddc",
     dest: "models/upscalers/4xNomos2_hq_mosr.pth",
+    provides: &[],
+    engine_tag: None,
+};
+
+/// Fork: face_yolov8s by Bingsu (Apache-2.0, huggingface.co/Bingsu/adetailer), the face finder of
+/// Fix faces (face.rs), exported to ONNX by the face-detector-asset workflow (opset 12, 640x640) and
+/// published on our releases. Fetched the first time Fix faces runs.
+pub const FACE_DETECTOR: Download = Download {
+    id: "face_detector",
+    label: "Face finder (Fix faces)",
+    kind: FileKind::Model,
+    url: "https://github.com/sebmue78/kokon-modal/releases/download/assets-face-detector-1/face_yolov8s.onnx",
+    fallback_urls: &[],
+    page: "https://huggingface.co/Bingsu/adetailer",
+    size: 44_958_112,
+    sha256: "47968d64536e5dd07367cc91e950b7e2e6a6478a359618c3b6072d32dd00d720",
+    dest: "models/face/face_yolov8s.onnx",
     provides: &[],
     engine_tag: None,
 };
@@ -1652,7 +1763,7 @@ pub fn downloads_for(p: &Preset, backend: GpuBackend, sdcpp_dir: &Path) -> Vec<D
 pub fn profile_model_downloads(profile: &crate::config::ModelProfile) -> Vec<Download> {
     let qwen = [TURBO_Q4_K_M, TURBO_Q4_K, TURBO_F16, VAE, VAE_ORIGINAL, TEXT_ENCODER_Q4_K_M, TEXT_ENCODER_Q8_0, VISION_PROJECTOR];
     let official: Vec<Download> =
-        qwen.into_iter().chain(KREA2_DOWNLOADS.iter().copied()).chain(MOSS_DOWNLOADS.iter().copied()).chain(FLUX3_DOWNLOADS.iter().copied()).chain(FIBO2_DOWNLOADS.iter().copied()).chain(OMNI_DOWNLOADS.iter().copied()).chain(JUGGERNAUT_DOWNLOADS.iter().copied()).chain(MOSS_FRAME_DOWNLOADS.iter().copied()).chain(SENSENOVA_DOWNLOADS.iter().copied()).chain(MINIMAX_H3_DOWNLOADS.iter().copied()).collect();
+        qwen.into_iter().chain(KREA2_DOWNLOADS.iter().copied()).chain(MOSS_DOWNLOADS.iter().copied()).chain(FLUX3_DOWNLOADS.iter().copied()).chain(FIBO2_DOWNLOADS.iter().copied()).chain(OMNI_DOWNLOADS.iter().copied()).chain(JUGGERNAUT_DOWNLOADS.iter().copied()).chain(MOSS_FRAME_DOWNLOADS.iter().copied()).chain(SENSENOVA_DOWNLOADS.iter().copied()).chain(MINIMAX_H3_DOWNLOADS.iter().copied()).chain(IDEOGRAM46_DOWNLOADS.iter().copied()).collect();
     profile
         .files()
         .into_iter()
@@ -1783,8 +1894,8 @@ mod tests {
     #[test]
     fn engine_manifest_overrides_only_newer_releases() {
         let _guard = ENGINE_TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-        assert_eq!(release_number(ENGINE_TAG), Some(1176));
-        assert_eq!(apply_engine_release(&manifest(1176), "0.10.0"), Ok(false), "same as built in");
+        assert_eq!(release_number(ENGINE_TAG), Some(1179));
+        assert_eq!(apply_engine_release(&manifest(1179), "0.10.0"), Ok(false), "same as built in");
         assert_eq!(engine_tag(), ENGINE_TAG);
         assert_eq!(apply_engine_release(&manifest(1200), "0.9.4"), Ok(false), "too old an app");
         assert_eq!(apply_engine_release(&manifest(1200), "0.10.0"), Ok(true));

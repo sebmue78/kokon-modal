@@ -9,6 +9,7 @@ const CAN: Record<string, string> = {
   "qwen-image-2.1-turbo-f16": "new edit combine paint expand",
   "qwen-image-2.1-omni": "new edit combine paint expand",
   "flux-3-image-klein": "new edit combine paint expand",
+  "ideogram-4.6-dev": "new edit combine paint expand",
   "fibo-2.0-dev": "new edit combine paint expand",
   "fibo-2.0-edit-turbo": "edit combine paint expand",
   "krea-2-turbo": "new paint expand",
