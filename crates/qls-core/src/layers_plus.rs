@@ -14,8 +14,11 @@ use serde::{Deserialize, Serialize};
 pub struct LayersPlus {
     /// Objects the user picked, front to back, in the photo's pixels. Empty: the model chooses.
     pub boxes: Vec<NamedBox>,
-    /// Layers wanted when no box is given (the background included); 2..=8.
+    /// Layers wanted when neither boxes nor descriptions are given (the background included); 2..=8.
     pub count: Option<u32>,
+    /// The layers in words, front to back ("The tree", "The lake"), when no box is given. A
+    /// background layer is added unless the last one is the background.
+    pub layers: Vec<String>,
     /// Render at ~1 MP instead of ~0.25 MP: cleaner edges and fill, about 4x slower.
     pub detail: bool,
 }
@@ -79,11 +82,61 @@ pub fn model_size(width: u32, height: u32, detail: bool) -> (u32, u32) {
 
 /// How many layers the model is asked for, the background included.
 pub fn layer_count(spec: &LayersPlus) -> u32 {
-    if spec.boxes.is_empty() {
-        spec.count.unwrap_or(DEFAULT_LAYERS).clamp(MIN_LAYERS, MAX_LAYERS)
-    } else {
+    if !spec.boxes.is_empty() {
         (spec.boxes.len() as u32 + 1).min(MAX_LAYERS)
+    } else if !described(spec).is_empty() {
+        described(spec).len() as u32
+    } else {
+        spec.count.unwrap_or(DEFAULT_LAYERS).clamp(MIN_LAYERS, MAX_LAYERS)
     }
+}
+
+/// The described layers, front to back, ending with the background (added when missing), at most
+/// [`MAX_LAYERS`]. Text pasted as "Layer 1: … Layer 2: …" on one line is split too.
+pub fn described(spec: &LayersPlus) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for entry in &spec.layers {
+        for part in split_layer_list(entry) {
+            let part = part.trim().trim_end_matches('.').trim();
+            if !part.is_empty() {
+                out.push(part.to_string());
+            }
+        }
+    }
+    if out.is_empty() {
+        return out;
+    }
+    let ends_with_background = out.last().is_some_and(|l| l.to_lowercase().contains("background"));
+    out.truncate(MAX_LAYERS as usize - usize::from(!ends_with_background));
+    if !ends_with_background {
+        out.push("Background. The remaining background".into());
+    }
+    out
+}
+
+/// "Layer 1: The tree Layer 2: the lake" -> ["The tree", "the lake"]; any other text is one layer.
+fn split_layer_list(text: &str) -> Vec<String> {
+    let lower = text.to_lowercase();
+    let mut cuts: Vec<(usize, usize)> = Vec::new();
+    let mut from = 0;
+    while let Some(i) = lower[from..].find("layer") {
+        let at = from + i;
+        let rest = &lower[at + 5..];
+        let digits = rest.trim_start().chars().take_while(|c| c.is_ascii_digit()).count();
+        let gap = rest.len() - rest.trim_start().len();
+        let after = &rest[gap + digits..];
+        if digits > 0 && after.trim_start().starts_with(':') {
+            let colon = at + 5 + gap + digits + (after.len() - after.trim_start().len()) + 1;
+            cuts.push((at, colon));
+            from = colon;
+        } else {
+            from = at + 5;
+        }
+    }
+    if cuts.is_empty() {
+        return text.lines().map(str::to_string).collect();
+    }
+    cuts.iter().enumerate().map(|(i, &(_, start))| text[start..cuts.get(i + 1).map_or(text.len(), |c| c.0)].to_string()).collect()
 }
 
 /// The prompt in the form Ming-Image-Layer was trained on (LayerGen's): with boxes, one line per
@@ -91,7 +144,17 @@ pub fn layer_count(spec: &LayersPlus) -> u32 {
 pub fn prompt(spec: &LayersPlus, width: u32, height: u32) -> String {
     let n = layer_count(spec);
     if spec.boxes.is_empty() {
-        return format!("Decompose this image into {n} layers.");
+        let layers = described(spec);
+        if layers.is_empty() {
+            return format!("Decompose this image into {n} layers.");
+        }
+        // Ming's plan format (Ming-Image README, "Layer-decomposition prompt rewriting").
+        let mut out = format!("Decompose this image into {n} layers with the following specifications:\n\nNumber of layers: {n}\n");
+        for (i, l) in layers.iter().enumerate() {
+            let text = if l.to_lowercase().starts_with("background") { capitalize(l.trim_end_matches('.')) } else { sentence(l) };
+            out += &format!("Layer {}: {text}.\n", i + 1);
+        }
+        return out.trim_end().to_string();
     }
     let (w, h) = (width.max(1) as f32, height.max(1) as f32);
     let grid = |v: f32, side: f32| ((v / side) * 999.0).round().clamp(0.0, 999.0) as u32;
@@ -112,13 +175,17 @@ pub fn prompt(spec: &LayersPlus, width: u32, height: u32) -> String {
     out
 }
 
+fn capitalize(s: &str) -> String {
+    let mut c = s.chars();
+    c.next().map(|f| f.to_uppercase().collect::<String>() + c.as_str()).unwrap_or_default()
+}
+
 /// "lamp" -> "The lamp"; a name that already reads as a phrase is kept.
 fn sentence(name: &str) -> String {
     let name = name.trim_end_matches('.');
     let lower = name.to_lowercase();
     if ["the ", "a ", "an "].iter().any(|p| lower.starts_with(p)) {
-        let mut c = name.chars();
-        c.next().map(|f| f.to_uppercase().collect::<String>() + c.as_str()).unwrap_or_default()
+        capitalize(name)
     } else {
         format!("The {name}")
     }
@@ -188,6 +255,20 @@ mod tests {
         assert!(p.ends_with("Layer 3: The remaining background."));
         assert_eq!(prompt(&LayersPlus { count: Some(3), ..Default::default() }, 10, 10), "Decompose this image into 3 layers.");
         assert_eq!(layer_count(&LayersPlus { count: Some(40), ..Default::default() }), MAX_LAYERS);
+    }
+
+    #[test]
+    fn layers_can_be_described_in_words() {
+        let spec = LayersPlus { layers: vec!["Layer 1: The tree Layer 2: the lake Layer 3: the cottage".into()], ..Default::default() };
+        assert_eq!(described(&spec), vec!["The tree", "the lake", "the cottage", "Background. The remaining background"]);
+        assert_eq!(layer_count(&spec), 4);
+        assert_eq!(
+            prompt(&spec, 10, 10),
+            "Decompose this image into 4 layers with the following specifications:\n\nNumber of layers: 4\nLayer 1: The tree.\nLayer 2: The lake.\nLayer 3: The cottage.\nLayer 4: Background. The remaining background."
+        );
+        let lines = LayersPlus { layers: vec!["red car".into(), "".into(), "Background with hills".into()], ..Default::default() };
+        assert_eq!(described(&lines), vec!["red car", "Background with hills"]);
+        assert!(prompt(&lines, 10, 10).contains("Layer 1: The red car.\nLayer 2: Background with hills."));
     }
 
     #[test]

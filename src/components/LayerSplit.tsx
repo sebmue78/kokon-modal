@@ -12,10 +12,10 @@ import { addTo, area, dilate, fileSafe, fromLogits, maskOrder, refineEdges, remo
 import { shortcut } from "../lib/platform";
 import { cancelSamDownload, Segmenter, type SamResult } from "../lib/sam";
 import type { DocLayer, LayerDoc } from "../lib/layerDoc";
-import { buildRequest } from "../lib/logic";
+import { buildRequest, layersPlusProgress } from "../lib/logic";
 import { addGenVersions, addVersions, getState, setState, toastError, toastInfo, useStore } from "../lib/store";
 import type { InputRecord } from "../lib/types";
-import { LayersPlusDialog, type LayersPlusPick } from "./LayersPlus";
+import { describedLayers, LayersPlusDialog, type LayersPlusPick } from "./LayersPlus";
 import { SplitChoice, type StickerMode } from "./SplitChoice";
 import { IconButton } from "./ui";
 import { isTyping } from "./Viewer";
@@ -136,6 +136,8 @@ export function LayerSplit({ onSplit, onBack }: { onSplit: (doc: LayerDoc) => vo
   /** The selection model's download was cancelled here (the brush still works). */
   const [samStopped, setSamStopped] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
+  /** Fork: Layer+'s progress (0..1) while it runs. */
+  const [plusProgress, setPlusProgress] = useState<number | null>(null);
   const [tick, setTick] = useState(0);
   const [areas, setAreas] = useState<Record<string, number>>({});
   /** Layers with something in them (the Split button counts them). */
@@ -519,7 +521,7 @@ export function LayerSplit({ onSplit, onBack }: { onSplit: (doc: LayerDoc) => vo
   };
 
   /** Fork: Layer+ — the AI splits the image (LayersPlus.tsx); the picked objects are its boxes. */
-  const splitPlus = async ({ count, detail }: LayersPlusPick) => {
+  const splitPlus = async ({ count, detail, layers: described }: LayersPlusPick) => {
     setPlusAsking(false);
     if (!ref0) return;
     const used = layers.filter((l) => area(maskOf(l.id)) > 0);
@@ -537,16 +539,23 @@ export function LayerSplit({ onSplit, onBack }: { onSplit: (doc: LayerDoc) => vo
       }
       return { name: l.name, x: x0 * k, y: y0 * k, w: (x1 - x0 + 1) * k, h: (y1 - y0 + 1) * k };
     });
-    const n = used.length ? used.length + 1 : count;
+    const names = used.length ? [] : describedLayers(described.join("\n"));
+    const n = used.length ? used.length + 1 : names.length || count;
     setBusy(`Layer+ · splitting into ${n} layers`);
+    setPlusProgress(0);
     try {
       const base = buildRequest({ ...getState().composer, prompt: "Layer+", refs: [ref0], mask: null, outpaint: null, create: false, mode: "auto", enhance: false, enhancedFrom: null, seed: null });
-      let job = await api.submit({ ...base, layers_plus: { boxes, count, detail }, hidden: true, ...(getState().privateMode ? { private: true } : {}) });
+      let job = await api.submit({ ...base, layers_plus: { boxes, count, detail, layers: names.length ? described : [] }, hidden: true, ...(getState().privateMode ? { private: true } : {}) });
+      let phase = "", since = performance.now(), shown = 0;
       while (job.status !== "done" && job.status !== "failed" && job.status !== "cancelled") {
         await new Promise((r) => window.setTimeout(r, 500));
         job = await api.job(job.id);
-        const step = job.step ? ` · step ${job.step[0]} of ${job.step[1]}` : job.status === "starting_backend" ? " · loading the model" : "";
-        setBusy(`Layer+ · splitting into ${n} layers${step}`);
+        const key = `${job.status}/${job.stage ?? ""}`;
+        if (key !== phase) [phase, since] = [key, performance.now()];
+        const p = layersPlusProgress(job, (performance.now() - since) / 1000);
+        shown = Math.max(shown, p.frac);
+        setPlusProgress(shown);
+        setBusy(`Layer+ · ${n} layers · ${p.text} · ${Math.floor(shown * 100)}%`);
       }
       if (job.status !== "done") throw new Error(job.error?.message ?? "Layer+ was cancelled.");
       const results = job.results;
@@ -554,13 +563,14 @@ export function LayerSplit({ onSplit, onBack }: { onSplit: (doc: LayerDoc) => vo
       const docLayers: DocLayer[] = results.map((g, i) => {
         const src = `gen:${g.id}`;
         const background = i === results.length - 1;
-        const name = background ? "Background" : (used[i]?.name ?? `Layer ${i + 1}`);
+        const name = background ? "Background" : (used[i]?.name ?? names[i] ?? `Layer ${i + 1}`);
         return { id: background ? "background" : `plus-${i}-${g.id.slice(-6)}`, name, source: src, history: [src], hidden: false, base: background, dx: 0, dy: 0, s: 1 };
       });
       onSplit({ width: srcW, height: srcH, photo: ref0.source, layers: docLayers, known: results.map((g) => `gen:${g.id}`) });
     } catch (e) {
       toastError(e);
     } finally {
+      setPlusProgress(null);
       setBusy(null);
     }
   };
@@ -626,6 +636,11 @@ export function LayerSplit({ onSplit, onBack }: { onSplit: (doc: LayerDoc) => vo
         <span className="layers-status">
           {(busy || sam === "loading" || sam === "encoding") && <Loader2 size={13} className="spin" />} {status}
         </span>
+        {plusProgress != null && (
+          <span className="layers-plus-bar" role="progressbar" aria-label="Layer+ progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.floor(plusProgress * 100)}>
+            <span style={{ width: `${Math.max(2, plusProgress * 100)}%` }} />
+          </span>
+        )}
         {samPct != null && (
           <button
             className="btn"

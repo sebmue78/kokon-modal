@@ -16,6 +16,7 @@ import {
   planPipeline, remainingSeconds, sizeForWidth, timeAgo, upscaleRequest, upscaleTargets, versionLabels, type JobClock, type Ref,
   neighbourAfterRemoval, pageOutdated, previewIndex, starPromptDue, STAR_PROMPT_AFTER, formatBytes, formatDuration, installItemShort, installItemText, installProgress, installStep, installTimeLeft, timelineLinks, undoTarget, aspectLabel, parseRatio, sizeForRatio, sizeForLongSide, expandToRatio, expandToSize, arcLayout,
   goneVersions, moreLikeThisRequest, MORE_LIKE_THIS, PREVIEW_SIDE, stageFitsPreview, viewerWantsFull,
+  layersPlusProgress,
 } from "./logic";
 import type { GenerationRecord, InstallItem, JobView, LoraItem, Plan } from "./types";
 
@@ -862,5 +863,24 @@ describe("more like this", () => {
   it("is for text-to-image results only", () => {
     expect(moreLikeThisRequest({ ...g, mode: "edit" } as GenerationRecord)).toBeNull();
     expect(moreLikeThisRequest({ ...g, request: null } as unknown as GenerationRecord)).toBeNull();
+  });
+});
+
+describe("layersPlusProgress", () => {
+  const job = (o: Partial<JobView>) => ({ status: "running", stage: null, step: null, seconds_per_step: null, ...o }) as JobView;
+  it("moves through the phases in order and never goes back", () => {
+    const seq = [
+      layersPlusProgress(job({ status: "starting_backend" }), 5),
+      layersPlusProgress(job({ status: "starting_backend" }), 500),
+      layersPlusProgress(job({ stage: "encoding_prompt" }), 2),
+      layersPlusProgress(job({ stage: "generating", step: [3, 12] }), 0),
+      layersPlusProgress(job({ stage: "generating", step: [12, 12] }), 0),
+      layersPlusProgress(job({ stage: "decoding" }), 4),
+      layersPlusProgress(job({ status: "saving" }), 1),
+    ];
+    for (let i = 1; i < seq.length; i++) expect(seq[i].frac).toBeGreaterThanOrEqual(seq[i - 1].frac);
+    expect(seq[1].frac).toBeLessThanOrEqual(0.3);
+    expect(seq[3].text).toBe("step 3 of 12");
+    expect(layersPlusProgress(job({ stage: "generating", step: [3, 12], seconds_per_step: 3 }), 0).text).toBe("step 3 of 12 · about 27 s left");
   });
 });

@@ -14,6 +14,17 @@ import { IconButton, Switch } from "./ui";
 export interface LayersPlusPick {
   count: number;
   detail: boolean;
+  /** The layers in words, front to back (one per line, or "Layer 1: … Layer 2: …"). */
+  layers: string[];
+}
+
+/** The described layers as the service reads them (layers_plus.rs `described`), for the count shown. */
+export function describedLayers(text: string): string[] {
+  const parts = /layer\s*\d+\s*:/i.test(text) ? text.split(/layer\s*\d+\s*:/i) : text.split("\n");
+  const out = parts.map((p) => p.trim().replace(/\.+$/, "").trim()).filter(Boolean);
+  if (!out.length) return out;
+  const bg = /background/i.test(out[out.length - 1]);
+  return [...out.slice(0, bg ? 8 : 7), ...(bg ? [] : ["The remaining background"])];
 }
 
 export function LayersPlusDialog({ objects, onGo, onCancel }: { objects: number; onGo: (p: LayersPlusPick) => void; onCancel: () => void }) {
@@ -21,6 +32,8 @@ export function LayersPlusDialog({ objects, onGo, onCancel }: { objects: number;
   const [inst, setInst] = useState<InstallStatus | null>(null);
   const [count, setCount] = useState(4);
   const [detail, setDetail] = useState(false);
+  const [text, setText] = useState("");
+  const described = objects ? [] : describedLayers(text);
   const go = useRef<HTMLButtonElement>(null);
   const load = () => api.layersPlus().then(setSt, toastError);
   useEffect(() => {
@@ -66,7 +79,7 @@ export function LayersPlusDialog({ objects, onGo, onCancel }: { objects: number;
     }
   };
   const pct = running && inst ? Math.floor(installProgress(inst.items).frac * 100) : null;
-  const layers = objects ? objects + 1 : count;
+  const layers = objects ? objects + 1 : described.length || count;
 
   return (
     <div className="modal-scrim" onPointerDown={(e) => e.target === e.currentTarget && onCancel()}>
@@ -83,9 +96,21 @@ export function LayersPlusDialog({ objects, onGo, onCancel }: { objects: number;
           The AI splits the image into layers and fills in what each one hides: whole objects, and a background without holes.{" "}
           {objects
             ? `Your ${objects} picked object${objects === 1 ? "" : "s"} become${objects === 1 ? "s" : ""} the layers, in the order of the list, plus the background.`
-            : "Nothing is picked, so it chooses the layers itself. Pick objects first to say which ones."}
+            : "Nothing is picked: describe the layers in words, or let it choose them itself. Picking objects first marks them exactly."}
         </p>
         {!objects && (
+          <label className="layers-describe">
+            Describe the layers <span className="muted">(optional, front to back; a background layer is added)</span>
+            <textarea
+              rows={4}
+              value={text}
+              placeholder={"Layer 1: The tree\nLayer 2: The lake\nLayer 3: The cottage"}
+              onChange={(e) => setText(e.target.value)}
+              onKeyDown={(e) => e.stopPropagation()}
+            />
+          </label>
+        )}
+        {!objects && !described.length && (
           <label className="layers-opt">
             Layers
             <input type="range" min={2} max={8} value={count} onChange={(e) => setCount(Number(e.target.value))} />
@@ -112,7 +137,7 @@ export function LayersPlusDialog({ objects, onGo, onCancel }: { objects: number;
               <span>
                 {layers} layers{detail ? " · fine detail" : ""}
               </span>
-              <button ref={go} className="btn primary" onClick={() => onGo({ count, detail })}>
+              <button ref={go} className="btn primary" onClick={() => onGo({ count, detail, layers: described.length ? text.split("\n").filter((l) => l.trim()) : [] })}>
                 <Layers size={15} /> Split with Layer+
               </button>
             </>

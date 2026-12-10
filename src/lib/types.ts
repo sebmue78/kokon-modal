@@ -415,6 +415,8 @@ export interface LayersPlusSpec {
   boxes: { name: string; x: number; y: number; w: number; h: number }[];
   count?: number;
   detail?: boolean;
+  /** The layers in words, front to back, when no box is given. */
+  layers?: string[];
 }
 
 /** Fork: Layer+'s files (`GET /layers-plus`). */
