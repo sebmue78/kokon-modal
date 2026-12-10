@@ -2043,8 +2043,9 @@ impl Engine {
             height: size.1,
             seed,
             batch_count: 1,
+            // Already at the model's size, so the engine's own reference rules leave it as it is
+            // (the one-context engine rejects `image_preprocess`).
             ref_images: vec![crate::sdcpp::b64(&png)],
-            image_preprocess: vec!["mode=none".into()],
             sample_params: crate::sdcpp::SampleParams {
                 sample_method: Some("euler".into()),
                 sample_steps: lp::STEPS,
