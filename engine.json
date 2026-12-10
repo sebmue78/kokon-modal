@@ -22,32 +22,32 @@
     "sha256": "d9b2d6885e0b0cdbdb5a1acd629cf0191e748c2806d3e529d4a6ae1a60bd207e"
   },
   "kokon": {
-    "tag": "kokon-1178-cb69469",
+    "tag": "kokon-1179-0ee5443",
     "min_app": "1.0.0",
     "win_cuda": {
-      "url": "https://github.com/sebmue78/stable-diffusion.cpp/releases/download/kokon-1178-cb69469/sd-kokon-cb69469-bin-win-cuda12-x64.zip",
-      "size": 428231911,
-      "sha256": "2009b990a68b352fad000175de1ac12ee8c832e4658e10ae7a4c93442e1b8891"
+      "url": "https://github.com/sebmue78/stable-diffusion.cpp/releases/download/kokon-1179-0ee5443/sd-kokon-0ee5443-bin-win-cuda12-x64.zip",
+      "size": 428228600,
+      "sha256": "03c809be416cf6047dc1fbbaa2d43f58f6a3446d3dbf5feb37e6bc4e114aa530"
     },
     "win_vulkan": {
-      "url": "https://github.com/sebmue78/stable-diffusion.cpp/releases/download/kokon-1178-cb69469/sd-kokon-cb69469-bin-win-vulkan-x64.zip",
-      "size": 31244632,
-      "sha256": "0096dc8cc5381c88a79b36d225b800865d3f8e90c6ba122a2d22f0903ef8e232"
+      "url": "https://github.com/sebmue78/stable-diffusion.cpp/releases/download/kokon-1179-0ee5443/sd-kokon-0ee5443-bin-win-vulkan-x64.zip",
+      "size": 31252730,
+      "sha256": "eb9a0d066174c7fc7baea0e0bc4e1f0f4c7da060ba2469c9970204f517fe1e80"
     },
     "linux_cuda": {
-      "url": "https://github.com/sebmue78/stable-diffusion.cpp/releases/download/kokon-1178-cb69469/sd-kokon-cb69469-bin-Linux-Ubuntu-22.04-x86_64-cuda12.zip",
-      "size": 439865398,
-      "sha256": "e0b20df01ac4f3187415ca91816e498b357ffda981945f2ef201e8b9279a9e96"
+      "url": "https://github.com/sebmue78/stable-diffusion.cpp/releases/download/kokon-1179-0ee5443/sd-kokon-0ee5443-bin-Linux-Ubuntu-22.04-x86_64-cuda12.zip",
+      "size": 439919631,
+      "sha256": "22865ae6b46e787766dbd460ba76fcc68b7b49f27dde7ab8989ee8c8553c3b14"
     },
     "linux_vulkan": {
-      "url": "https://github.com/sebmue78/stable-diffusion.cpp/releases/download/kokon-1178-cb69469/sd-kokon-cb69469-bin-Linux-Ubuntu-22.04-x86_64-vulkan.zip",
-      "size": 41979132,
-      "sha256": "584233d079d7617c7e70928b1e88d52c2821d271c07fca07503045654e31de5a"
+      "url": "https://github.com/sebmue78/stable-diffusion.cpp/releases/download/kokon-1179-0ee5443/sd-kokon-0ee5443-bin-Linux-Ubuntu-22.04-x86_64-vulkan.zip",
+      "size": 41988570,
+      "sha256": "0f2de5899a80620bba3e65b664b50085dd97f9b773a5097da56d788a35a1f7b4"
     },
     "macos": {
-      "url": "https://github.com/sebmue78/stable-diffusion.cpp/releases/download/kokon-1178-cb69469/sd-kokon-cb69469-bin-Darwin-macOS-15.0-universal.zip",
-      "size": 43222745,
-      "sha256": "83a1997e3a8a7ddaedcd56669f1561c777e665c22377e5ee3a2ce7ca7e3ac37f"
+      "url": "https://github.com/sebmue78/stable-diffusion.cpp/releases/download/kokon-1179-0ee5443/sd-kokon-0ee5443-bin-Darwin-macOS-15.0-universal.zip",
+      "size": 43231184,
+      "sha256": "e664f5092b2fdfb69bad2290b2026ec8b7f902aaf7935210edb603a59bca3a48"
     }
   }
 }
