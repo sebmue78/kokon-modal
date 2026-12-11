@@ -9,8 +9,8 @@ import { inBrowser, isNarrow } from "./platform";
 import { useSyncExternalStore } from "react";
 import { markFresh } from "../components/Cocoon";
 import { api, ApiError, setPrivateInputs, subscribe, urls } from "./api";
-import { sketchPng } from "./layout";
-import { activeLoras, layoutRatio, lorasFor, buildRequest, composing, emptyComposer, goneVersions, isGenericName, macEngineDefaultDue, needsPrompt, newKey, pageOutdated, persistentAdvanced, refFromGen, refFromInput, reviewRequest, stageFitsPreview, starPromptDue, timelineLinks, typedWords, undoTarget, versionLabels, wantsPromptReview, type CompareMode, type Composer, type Ref } from "./logic";
+import { GUIDE_STRENGTH, layoutGuidePng, layoutLayers, layoutSketchPng } from "./layout";
+import { activeLoras, canPreview, layoutInUse, layoutRatio, lorasFor, buildRequest, composing, emptyComposer, goneVersions, isGenericName, macEngineDefaultDue, needsPrompt, newKey, pageOutdated, persistentAdvanced, refFromGen, refFromInput, reviewRequest, stageFitsPreview, starPromptDue, timelineLinks, typedWords, undoTarget, versionLabels, wantsPromptReview, type CompareMode, type Composer, type Ref } from "./logic";
 import type { TipTask } from "./modelTips";
 import { keepLabsIn, labsChanged, labSources, loadLab, type LabStore } from "./layerDoc";
 import type { AppErrorBody, GenerationRecord, GenerationRequest, InputRecord, JobView, LoraItem, MacBenchState, ServerState, StatusResponse } from "./types";
@@ -1326,25 +1326,53 @@ export function addResult(g: GenerationRecord) {
   });
 }
 
-export async function submitComposer() {
+/** Fork: an image of the service, for drawing on a canvas (a layout's picture). */
+function loadPicture(src: string): Promise<HTMLImageElement> {
+  return new Promise((res, rej) => {
+    const img = new Image();
+    img.crossOrigin = "anonymous";
+    img.onload = () => res(img);
+    img.onerror = () => rej(new Error("A picture of the layout could not be loaded."));
+    img.src = src;
+  });
+}
+
+export async function submitComposer(opts?: { preview?: boolean }) {
   const s = getState();
   if (s.review) return;
   if (wantsPromptReview(s.composer)) return startPromptReview();
+  const preview = !!opts?.preview && canPreview(s.composer);
   const target = composing(s.composer) ? undefined : s.composer.refs[0]?.source;
   const parent = target?.startsWith("gen:") ? target.slice(4) : null;
   // Only the LoRAs of the model in use (each LoRA is kept for the model it was loaded for).
   const req: GenerationRequest = { ...buildRequest(s.composer, parent), loras: activeLoras(s.composer, lorasFor(s.loras, s.status?.profile.model)) };
   // Made from the layers lab: a step, out of the gallery (only the image saved from the lab shows).
   if (s.overlay === "layers" || isLabStep(target)) req.hidden = true;
+  if (preview) req.preview = true;
   if (!typedWords(s.composer) && needsPrompt(s.composer)) {
     toastInfo("Describe what to create or change.");
     return;
   }
   // Fork: the models that read a layout as a sketch get it drawn, as image 1.
-  if (req.layout?.length && (s.status?.profile.layout ?? "sketch") === "sketch") {
+  // Fork: all visible layers (pictures, paint, areas) drawn, bottom first.
+  if (layoutInUse(s.composer) && (s.status?.profile.layout ?? "sketch") === "sketch") {
     try {
-      const blob = await sketchPng(layoutRatio(s.composer), req.layout);
+      const doc = layoutLayers(s.composer.layoutDoc, s.composer.layout);
+      const blob = await layoutSketchPng(layoutRatio(s.composer), doc, (source) => loadPicture(urls.source(source)));
       req.layout_sketch = `input:${(await api.upload(blob, "layout.png")).id}`;
+    } catch (e) {
+      toastError(e);
+      return;
+    }
+  }
+  // Fork: "Follow the layout closely": the steps start from the layout as plain areas.
+  const guide = s.composer.layoutGuide === undefined ? GUIDE_STRENGTH : s.composer.layoutGuide;
+  if (layoutInUse(s.composer) && guide != null && (s.status?.profile.layout ?? "sketch") !== "none") {
+    try {
+      const doc = layoutLayers(s.composer.layoutDoc, s.composer.layout);
+      const blob = await layoutGuidePng(layoutRatio(s.composer), doc, (source) => loadPicture(urls.source(source)));
+      req.layout_guide_image = `input:${(await api.upload(blob, "layout-guide.png")).id}`;
+      req.layout_guide = guide;
     } catch (e) {
       toastError(e);
       return;
@@ -1352,7 +1380,8 @@ export async function submitComposer() {
   }
   if (await submitRequest(req)) {
     setState((st) => {
-      const sent = st.composer.prompt.trim() === req.prompt;
+      // A preview keeps the prompt in the box, to change it and look again.
+      const sent = !preview && st.composer.prompt.trim() === req.prompt;
       return {
         lastPrompt: st.composer.enhancedFrom ?? req.prompt,
         composer: { ...st.composer, prompt: sent ? "" : st.composer.prompt, enhancedFrom: sent ? null : st.composer.enhancedFrom, seed: null },

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { freehandOutline, simplifyPath, boxFromPoints, clampBox, moveVertex, near, shapeBox, layoutHint, MAX_BOXES, MIN_BOX, moveBox, resizeBox, sketchSize, usableBoxes, wrapText } from "./layout";
-import { buildRequest, composerFromRecord, emptyComposer, layoutInUse, layoutRatio, needsPrompt, type Ref } from "./logic";
+import { docBoxes, docPainted, docPictures, layoutLayers, newLayer, freehandOutline, simplifyPath, boxFromPoints, clampBox, moveVertex, near, shapeBox, layoutHint, MAX_BOXES, MIN_BOX, moveBox, resizeBox, sketchSize, usableBoxes, wrapText } from "./layout";
+import { layoutCount, buildRequest, composerFromRecord, emptyComposer, layoutInUse, layoutRatio, needsPrompt, type Ref } from "./logic";
 import type { GenerationRecord } from "./types";
 
 const box = (x: number, y: number, w: number, h: number, text = "a cat") => ({ x, y, w, h, text });
@@ -144,5 +144,43 @@ describe("Paint area with areas", () => {
     const plain = { ...c, inpaintAction: "edit" as const, mask: { inputId: "m", refKey: "k" } };
     expect(buildRequest(plain).regions).toBeUndefined();
     expect(needsPrompt(plain)).toBe(true);
+  });
+});
+
+describe("layout layers", () => {
+  const areas = (boxes: ReturnType<typeof box>[], visible = true) => ({ ...newLayer("areas", "Areas"), boxes, visible });
+  const paint = (visible = true, erase = false) => ({ ...newLayer("paint", "Paint"), visible, strokes: [{ color: "#f00", size: 0.03, points: [[0.1, 0.1], [0.2, 0.2]] as [number, number][], erase }] });
+  const picture = (source: string, visible = true) => ({ ...newLayer("picture", "Dog"), visible, picture: { source, x: 0.5, y: 0.5, w: 0.3, h: 0.3, text: " my dog " } });
+
+  it("sends the visible areas bottom first, the pictures and whether it is painted", () => {
+    const doc = [areas([box(0, 0, 0.2, 0.2, "sky")]), paint(), picture("gen:d"), areas([box(0.5, 0, 0.2, 0.2, "sun"), box(0, 0, 0.1, 0.1, "")]), areas([box(0, 0.5, 0.2, 0.2, "hidden")], false)];
+    expect(docBoxes(doc).map((b) => b.text)).toEqual(["sky", "sun"]);
+    expect(docPictures(doc)).toEqual([{ source: "gen:d", x: 0.5, y: 0.5, w: 0.3, h: 0.3, text: "my dog" }]);
+    expect([docPainted(doc), docPainted([paint(false)]), docPainted([paint(true, true)])]).toEqual([true, false, false]);
+    const c = { ...emptyComposer(), prompt: "a meadow", layout: docBoxes(doc), layoutDoc: doc };
+    const r = buildRequest(c);
+    expect(r.layout?.map((b) => b.text)).toEqual(["sky", "sun"]);
+    expect(r.layout_pictures?.[0].source).toBe("gen:d");
+    expect(r.layout_painted).toBe(true);
+    expect(r.layout_doc?.length).toBe(5);
+    expect(r.mode).toBe("generate");
+  });
+
+  it("counts a painting or a picture alone as a layout; a painting still needs words", () => {
+    const painted = { ...emptyComposer(), layoutDoc: [paint()] };
+    expect([layoutInUse(painted), needsPrompt(painted)]).toEqual([true, true]);
+    const pic = { ...emptyComposer(), layoutDoc: [picture("input:x")] };
+    expect([layoutInUse(pic), needsPrompt(pic), layoutCount(pic)]).toEqual([true, false, 1]);
+    expect(layoutInUse({ ...emptyComposer(), layoutDoc: [paint(false)] })).toBe(false);
+  });
+
+  it("opens older layouts as one areas layer, and a result's layers again", () => {
+    const ls = layoutLayers(null, [box(0, 0, 0.5, 0.5, "x")]);
+    expect(ls.map((l) => [l.kind, l.boxes?.length])).toEqual([["areas", 1]]);
+    const doc = [paint(), picture("gen:d")];
+    const g = { id: "g", mode: "compose", prompt: "p", references: [{ source: "input:s", width: 10, height: 10 }], request: { prompt: "p", mode: "compose", images: ["input:s", "gen:d"], layout: [], layout_doc: doc } } as unknown as GenerationRecord;
+    const c = composerFromRecord(g, emptyComposer());
+    expect(c.layoutDoc).toEqual(doc);
+    expect(c.refs).toEqual([]);
   });
 });

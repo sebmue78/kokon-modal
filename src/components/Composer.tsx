@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { api, urls } from "../lib/api";
 import { usableBoxes } from "../lib/layout";
 import { modelLabel } from "../lib/models";
-import { activeLoras, activeOverrides, aspectLabel, buildRequest, composing, editing, expansionPixels, formatDuration, hasOutpaint, imageName, lorasFor, MAX_LORAS, moveRef, needsPrompt, parseRatio, QWEN_MODEL, toggleModelLora, typedWords, wantsPromptReview, withActionVerb, type Ref } from "../lib/logic";
+import { activeLoras, activeOverrides, aspectLabel, buildRequest, canPreview, composing, layoutCount, editing, expansionPixels, formatDuration, hasOutpaint, imageName, lorasFor, MAX_LORAS, moveRef, needsPrompt, parseRatio, QWEN_MODEL, toggleModelLora, typedWords, wantsPromptReview, withActionVerb, type Ref } from "../lib/logic";
 import { native } from "../lib/native";
 import { haptic } from "../lib/haptics";
 import { inBrowser, useNarrow } from "../lib/platform";
@@ -352,9 +352,9 @@ const weightLabel = (w: number) => `${Math.round(w * 100)} %`;
  * one LoRA a click turns it on or off; with more, a list with one switch each. */
 /** Fork: Layout: boxes on a canvas that say where things go in a new image. */
 function LayoutPill() {
-  const layout = useStore((s) => s.composer.layout);
+  const c = useStore((s) => s.composer);
   const style = useStore((s) => s.status?.profile.layout);
-  const n = usableBoxes(layout).length;
+  const n = layoutCount(c);
   if (style === "none" && !n) return null;
   return (
     <span className="tool-group pill-group">
@@ -367,7 +367,7 @@ function LayoutPill() {
         <span className="lbl">{n ? `Layout · ${n}` : "Layout"}</span>
       </button>
       {n > 0 && (
-        <button className="tool-x" title="Remove the layout" onClick={() => updateComposer({ layout: [] })}>
+        <button className="tool-x" title="Remove the layout" onClick={() => updateComposer({ layout: [], layoutDoc: null })}>
           <X size={13} />
         </button>
       )}
@@ -575,9 +575,9 @@ export function Composer() {
     document.addEventListener("pointerdown", down, true);
     return () => document.removeEventListener("pointerdown", down, true);
   });
-  const submit = () => {
+  const submit = (opts?: { preview?: boolean }) => {
     if (phone) haptic();
-    submitComposer();
+    submitComposer(opts);
     if (phone && !wantsPromptReview(getState().composer)) collapse();
   };
 
@@ -670,7 +670,7 @@ export function Composer() {
       onKeyDown={(e) => {
         if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
           e.preventDefault();
-          submit();
+          submit(e.altKey ? { preview: true } : undefined);
         } else if (e.key === "ArrowUp" && !c.prompt) {
           const last = getState().lastPrompt;
           if (last) {
@@ -695,11 +695,25 @@ export function Composer() {
       title={wantsPromptReview(c) ? "Write the prompt with Prompt+ (Enter)" : newImage ? "Create (Enter)" : "Apply (Enter)"}
       aria-label={wantsPromptReview(c) ? "Write the prompt" : "Generate"}
       disabled={!typedWords(c) && needsPrompt(c)}
-      onClick={submit}
+      onClick={() => submit()}
     >
       {wantsPromptReview(c) ? <WandSparkles size={17} strokeWidth={2.2} /> : <ArrowUp size={18} strokeWidth={2.4} />}
     </button>
   );
+
+  // Fork: a quick small preview first (Alt+Enter); Render full size on the result makes the real one.
+  const previewButton =
+    !reviewing && canPreview(c) && !wantsPromptReview(c) ? (
+      <button
+        className="send preview-send"
+        title="Preview (Alt+Enter): a quick small version (about 512×512) to judge the picture. From it, make another preview or render it full size."
+        aria-label="Preview"
+        disabled={!typedWords(c) && needsPrompt(c)}
+        onClick={() => submit({ preview: true })}
+      >
+        <Eye size={17} strokeWidth={2.2} />
+      </button>
+    ) : null;
 
   return (
     <div className={`composer-wrap ${phone ? "phone" : ""} ${phone && expanded ? "open" : ""}`}>
@@ -814,9 +828,11 @@ export function Composer() {
             <span className="plan-hint" title={hintTitle}>
               {hint}
             </span>
+            {!phone && previewButton}
             {!phone && sendButton}
           </div>
           {/* A phone: the buttons scroll; send stays outside them, so nothing slides under it. */}
+          {phone && previewButton}
           {phone && sendButton}
           </div>
         )}

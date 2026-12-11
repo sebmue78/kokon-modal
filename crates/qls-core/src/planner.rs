@@ -310,6 +310,29 @@ pub struct GenerationRequest {
     /// (`LayoutStyle::Sketch`); unused by the others. Consumed by `layout::prepare_request`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub layout_sketch: Option<String>,
+    /// Fork: pictures placed on the layout (reference images after the sketch), `layout::LayoutPicture`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub layout_pictures: Vec<crate::layout::LayoutPicture>,
+    /// Fork: the layout's sketch has painted strokes (a layout even without areas, for the models
+    /// that see the sketch).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub layout_painted: bool,
+    /// Fork: the layout was turned into the job already (`layout::prepare_request`): a request taken
+    /// from a result (Again, a preview's full size) runs as it is.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub layout_prepared: bool,
+    /// Fork: "Follow the layout closely": the layout as plain color areas ("input:<id>"), the
+    /// picture the steps start from, so places and sizes are set from the first step.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub layout_guide_image: Option<String>,
+    /// Fork: share of the steps drawn again from the guide (`layout::GUIDE_STRENGTH` by default);
+    /// set once the guide is the job's last image (`layout::prepare_request`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub layout_guide: Option<f32>,
+    /// Fork: the app's own layout document (layers, strokes, pictures), kept with the image so the
+    /// layout can be opened again; the service doesn't read it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub layout_doc: Option<serde_json::Value>,
     /// Fork: areas drawn on image 1 in Paint area, each with what goes there (fractions of image
     /// 1). They are inside `mask`, which also holds any brushed rest (changed by `prompt`).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -335,6 +358,14 @@ pub struct GenerationRequest {
     /// Text to image started from the image (img2img), not an edit.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub vary: Option<f32>,
+    /// Fork: a quick preview: new images, edits and combines rendered at about [`PREVIEW_AREA`] (never
+    /// enlarged), without Fix faces, to judge the picture before the full-size render.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub preview: bool,
+    /// Fork: the full-size render of a new image's preview (image 1, with `vary`): sized as a new image
+    /// from the request's size settings (the preview's shape), not the preview's own size.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub from_preview: bool,
     /// The title of the app's project the result joins: its folder when `AppConfig::project_folders`
     /// is on (sent by the app only).
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -418,6 +449,10 @@ pub struct Plan {
     /// Decode tile (width, height in pixels) sent with the job; None = the server's own.
     #[serde(default)]
     pub vae_tile: Option<(u32, u32)>,
+    /// Fork: the image the steps start from in a combine (a layout's guide, `GenerationRequest::layout_guide`);
+    /// it is not a reference.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub start_image: Option<usize>,
     /// The model edits from reference images ([`RecommendedSettings::reference_edits`]);
     /// without it inpaint and outpaint are plain masked inpainting. True in older records.
     #[serde(default = "yes")]
@@ -940,6 +975,15 @@ pub fn upscale_target(src: Size, spec: &UpscaleSpec) -> Result<Size, AppError> {
     Ok(t)
 }
 
+/// Fork: a preview's area (`GenerationRequest::preview`), about 512×512: a quarter of 1 MP, so it takes
+/// roughly a quarter of the time, and every model in the catalog still draws a whole picture at it.
+pub const PREVIEW_AREA: u64 = 512 * 512;
+
+/// Fork: share of the steps a preview's full-size render draws again from the enlarged preview: between
+/// More like this's Subtle (0.5, same picture, new details) and Strong (0.7, subject could move), so the
+/// layout stays and the detail of the larger size is drawn anew. Not benchmarked on its own yet.
+pub const FROM_PREVIEW_STRENGTH: f32 = 0.6;
+
 fn detect_mode(req: &GenerationRequest, inputs: &PlanInputs) -> Result<(ResolvedMode, bool, String), AppError> {
     let n = inputs.image_sizes.len();
     let has_mask = req.mask.is_some() && inputs.mask.as_ref().map(|m| m.2 > 0.0).unwrap_or(false);
@@ -1107,14 +1151,18 @@ pub fn plan(req: &GenerationRequest, inputs: &PlanInputs, rec: &RecommendedSetti
     let mut outpaint = None;
     let mut inpaint_region = None;
     let mut strength = None;
-    let output: Size;
-    let working: WorkingCanvas;
+    let mut start_image = None;
+    let mut output: Size;
+    let mut working: WorkingCanvas;
 
     match mode {
         ResolvedMode::Generate | ResolvedMode::Compose => {
             // A new image: sized from the chosen size, ratio or prompt, never from the
             // references, which share the token budget with it (as in edits).
-            let refs: &[Size] = if mode == ResolvedMode::Compose { &inputs.image_sizes } else { &[] };
+            // Fork: a layout's guide (the last image) is where the steps start, not a reference.
+            let guide = req.layout_guide.filter(|_| mode == ResolvedMode::Compose && !inputs.image_sizes.is_empty());
+            let all: &[Size] = if mode == ResolvedMode::Compose { &inputs.image_sizes } else { &[] };
+            let refs: &[Size] = if guide.is_some() { &all[..all.len() - 1] } else { all };
             let mut cap = |wanted: u64, notes: &mut Vec<String>| {
                 if refs.is_empty() {
                     return cap_for_refs(wanted, 0.0, notes);
@@ -1133,7 +1181,27 @@ pub fn plan(req: &GenerationRequest, inputs: &PlanInputs, rec: &RecommendedSetti
                     },
                 },
             };
-            if let Some(v) = req.vary {
+            if let (Some(v), true) = (req.vary, req.from_preview) {
+                // Fork: a preview's full-size render: the size a new image of this request gets, in the
+                // preview's shape, started from the preview enlarged (its layout and look).
+                let src = inputs.image_sizes[0];
+                let target = match explicit_dims {
+                    Some((w, h)) => {
+                        if !(64..=rec.max_side).contains(&w) || !(64..=rec.max_side).contains(&h) {
+                            return Err(AppError::invalid(format!("Width and height must be between 64 and {}.", rec.max_side)));
+                        }
+                        Size::new(w, h)
+                    }
+                    None => {
+                        let area = cap(tier_area.unwrap_or(rec.area_balanced), &mut notes);
+                        size_for_aspect(src.width as f64 / src.height as f64, area, rec)
+                    }
+                };
+                let area = cap(target.area(), &mut notes);
+                working = plan_working_canvas(target, &CanvasLimits { min_side: 64, ..limits(area, rec) });
+                output = target;
+                strength = Some(if v.is_finite() { v.clamp(0.1, 1.0) } else { FROM_PREVIEW_STRENGTH });
+            } else if let Some(v) = req.vary {
                 // The image's own size and shape, rendered at the preset's size as an edit is.
                 let src = inputs.image_sizes[0];
                 let wanted = match req.resolution {
@@ -1173,6 +1241,10 @@ pub fn plan(req: &GenerationRequest, inputs: &PlanInputs, rec: &RecommendedSetti
             let ref_area = ref_cap.min(working.canvas.area());
             for (i, s) in refs.iter().enumerate() {
                 references.push(RefPlan { index: i, source: *s, canvas: ref_canvas(*s, ref_area, rec) });
+            }
+            if let Some(g) = guide {
+                start_image = Some(all.len() - 1);
+                strength = Some(g.clamp(0.3, 1.0));
             }
         }
         ResolvedMode::Edit | ResolvedMode::MultiReference => {
@@ -1337,6 +1409,26 @@ pub fn plan(req: &GenerationRequest, inputs: &PlanInputs, rec: &RecommendedSetti
         optimized = true;
         notes.push("Memory optimization enabled for this size.".into());
     }
+    // Fork: a preview renders the same picture small and keeps it small.
+    if req.preview {
+        if (req.vary.is_some() && !req.layout_prepared) || !matches!(mode, ResolvedMode::Generate | ResolvedMode::Compose | ResolvedMode::Edit | ResolvedMode::MultiReference) {
+            return Err(AppError::invalid("A preview is made of new images, edits and combines."));
+        }
+        let c = working.content;
+        if c.area() > PREVIEW_AREA {
+            let k = (PREVIEW_AREA as f64 / c.area() as f64).sqrt();
+            let small = Size::new(((c.width as f64 * k).round() as u32).max(64), ((c.height as f64 * k).round() as u32).max(64));
+            working = plan_working_canvas(small, &CanvasLimits { min_side: 64, ..limits(small.area(), rec) });
+            for r in &mut references {
+                if r.canvas.canvas.area() > working.canvas.area() {
+                    r.canvas = ref_canvas(r.source, working.canvas.area(), rec);
+                }
+            }
+        }
+        output = working.content;
+        notes.retain(|n| !n.starts_with("Resolution reduced"));
+        notes.push(format!("Preview at {}×{}: Render full size makes it at the size you chose, from this picture.", output.width, output.height));
+    }
     // Large discrete GPUs: decode tiles shaped to the image (fewer, larger tiles); others keep
     // the server's square tiles.
     let large_gpu = !inputs.unified_memory && inputs.vram_total_mib.map(|m| m as f64 / 1024.0 >= 15.0).unwrap_or(false);
@@ -1425,6 +1517,7 @@ pub fn plan(req: &GenerationRequest, inputs: &PlanInputs, rec: &RecommendedSetti
         qwen_prompts: rec.qwen_prompts,
         underscore_image_tags: rec.underscore_image_tags,
         vae_tile,
+        start_image,
         reference_detail: matches!(mode, ResolvedMode::Edit | ResolvedMode::MultiReference | ResolvedMode::Compose | ResolvedMode::Inpaint).then(|| adv.reference_detail.unwrap_or_default()),
     })
 }
@@ -1533,6 +1626,70 @@ mod tests {
     }
     fn inputs(sizes: &[(u32, u32)]) -> PlanInputs {
         PlanInputs { image_sizes: sizes.iter().map(|(w, h)| Size::new(*w, *h)).collect(), mask: None, vram_total_mib: Some(16303), ..Default::default() }
+    }
+
+    #[test]
+    fn a_preview_renders_the_same_shape_small_and_keeps_it_small() {
+        let mut r = req("a lighthouse at dusk");
+        r.aspect_ratio = Some("16:9".into());
+        let full = plan(&r, &inputs(&[]), &rec()).unwrap();
+        r.preview = true;
+        let p = plan(&r, &inputs(&[]), &rec()).unwrap();
+        assert!(p.output.area() <= PREVIEW_AREA * 11 / 10 && p.output.area() >= PREVIEW_AREA * 8 / 10, "{:?}", p.output);
+        assert_eq!(p.output, Size::new(p.content.width, p.content.height), "not enlarged");
+        let shape = |s: Size| s.width as f64 / s.height as f64;
+        assert!((shape(p.output) - shape(full.output)).abs() < 0.03);
+        assert!(p.notes.iter().any(|n| n.starts_with("Preview at")));
+        // An edit: the photo as a reference no larger than the preview.
+        let e = GenerationRequest { mode: Mode::Edit, images: vec!["input:a".into()], preview: true, ..req("make it night") };
+        let p = plan(&e, &inputs(&[(3000, 2000)]), &rec()).unwrap();
+        assert!(p.output.area() <= PREVIEW_AREA * 11 / 10);
+        assert!(p.references.iter().all(|r| r.canvas.canvas.area() <= p.working.area()));
+        // Not for painted areas, expansions or upscales.
+        let i = GenerationRequest { mode: Mode::Upscale, images: vec!["input:a".into()], preview: true, ..req("") };
+        assert!(plan(&i, &inputs(&[(800, 600)]), &rec()).is_err());
+    }
+
+    #[test]
+    fn a_layout_guide_is_where_the_steps_start_not_a_reference() {
+        let r = GenerationRequest { mode: Mode::Compose, images: vec!["input:s".into(), "gen:p".into(), "input:g".into()], layout_guide: Some(0.85), aspect_ratio: Some("16:9".into()), layout_prepared: true, ..req("a room") };
+        let p = plan(&r, &inputs(&[(1024, 576), (800, 800), (1024, 576)]), &rec()).unwrap();
+        assert_eq!((p.references.len(), p.start_image, p.strength), (2, Some(2), Some(0.85)));
+        let img = |w, h| crate::imaging::LoadedImage { pixels: image::RgbaImage::new(w, h), format: "png", exif_orientation: 1, icc_profile: None, has_transparency: false, text: vec![] };
+        let j = crate::pipeline::prepare(&p, &r.prompt, 1, &[img(1024, 576), img(800, 800), img(1024, 576)], None, &crate::pipeline::BackendOptions::default()).unwrap();
+        assert_eq!((j.request.ref_images.len(), j.request.init_image.is_some(), j.request.strength), (2, true, Some(0.85)));
+        // A preview of it stays possible.
+        let pv = GenerationRequest { preview: true, ..r };
+        assert!(plan(&pv, &inputs(&[(1024, 576), (800, 800), (1024, 576)]), &rec()).unwrap().output.area() <= PREVIEW_AREA * 11 / 10);
+    }
+
+    #[test]
+    fn a_layout_with_a_picture_keeps_the_chosen_shape() {
+        // The sketch (16:9) and a square picture: the new image is 16:9 as chosen.
+        let r = GenerationRequest { mode: Mode::Compose, images: vec!["input:s".into(), "gen:p".into()], aspect_ratio: Some("16:9".into()), ..req("a room") };
+        let p = plan(&r, &inputs(&[(1024, 576), (800, 800)]), &rec()).unwrap();
+        let k = p.output.width as f64 / p.output.height as f64;
+        assert!((k - 16.0 / 9.0).abs() < 0.05, "{:?}", p.output);
+        // Words: the picture alone, still the chosen shape.
+        let r = GenerationRequest { mode: Mode::Compose, images: vec!["gen:p".into()], aspect_ratio: Some("16:9".into()), ..req("a room") };
+        let p = plan(&r, &inputs(&[(800, 800)]), &rec()).unwrap();
+        assert!((p.output.width as f64 / p.output.height as f64 - 16.0 / 9.0).abs() < 0.05, "{:?}", p.output);
+    }
+
+    #[test]
+    fn a_previews_full_render_has_the_new_images_size_from_the_preview() {
+        let mut r = req("a lighthouse at dusk");
+        r.aspect_ratio = Some("16:9".into());
+        let full = plan(&r, &inputs(&[]), &rec()).unwrap();
+        r.images = vec!["gen:p".into()];
+        r.vary = Some(FROM_PREVIEW_STRENGTH);
+        r.from_preview = true;
+        let p = plan(&r, &inputs(&[(683, 384)]), &rec()).unwrap();
+        assert_eq!((p.mode, p.output, p.strength), (ResolvedMode::Generate, full.output, Some(FROM_PREVIEW_STRENGTH)));
+        // An exact size asked for is kept.
+        r.width = Some(1920);
+        r.height = Some(1080);
+        assert_eq!(plan(&r, &inputs(&[(683, 384)]), &rec()).unwrap().output, Size::new(1920, 1080));
     }
 
     #[test]

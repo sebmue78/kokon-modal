@@ -417,6 +417,13 @@ pub fn prepare(plan: &Plan, prompt: &str, seed: i64, images: &[LoadedImage], mas
             if let Some(s) = plan.strength {
                 req.strength = Some(s);
             }
+            // Fork: a layout's guide: the steps start from it (its areas set places and sizes).
+            if let Some(g) = plan.start_image {
+                need_images(g + 1)?;
+                let c = plan.content;
+                let content = imaging::resize(&images[g].pixels, c.width, c.height);
+                req.init_image = Some(png_b64(&imaging::pad_edge(&content, plan.working, (c.x, c.y)))?);
+            }
             let src = &images[0].pixels;
             if opts.keep_unchanged && plan.mode == ResolvedMode::Edit && images.len() == 1 && !keep_alpha && plan.output == Size::new(src.width(), src.height()) {
                 kind = PostKind::Edit { source: src.clone() };

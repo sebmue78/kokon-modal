@@ -1,6 +1,6 @@
 // Pure UI logic (unit-tested in logic.test.ts).
 
-import { usableBoxes, type LayoutBox } from "./layout";
+import { GUIDE_STRENGTH, docBoxes, docForRequest, docPainted, docPictures, usableBoxes, type LayoutBox, type LayoutLayer } from "./layout";
 import type { Advanced, GenerationRecord, GenerationRequest, InpaintAction, InputRecord, InstallItem, InstallStatus, JobView, LoraItem, LutInfo, MacBenchState, Mode, ModelsStatus, StatusResponse, OutpaintSpec, Plan, Quality, ResolutionMode, Size } from "./types";
 
 export interface Ref {
@@ -50,6 +50,10 @@ export interface Composer {
   loras: string[] | null;
   /** Fork: Layout boxes for a new image without input images (`layoutInUse`). */
   layout?: LayoutBox[];
+  /** Fork: the layout's layers (areas, paint, pictures), bottom first; `layout` holds its visible areas. */
+  layoutDoc?: LayoutLayer[] | null;
+  /** Fork: "Follow the layout closely": share of the steps drawn again from the layout's guide; null = off. */
+  layoutGuide?: number | null;
 }
 
 /** A preset name from any version: older ones also had "turbo" (now Fast) and "ultra" (now Quality). */
@@ -82,6 +86,8 @@ export const emptyComposer = (prefs?: Partial<Composer>): Composer => ({
   create: false,
   loras: null,
   layout: [],
+  layoutDoc: null,
+  layoutGuide: GUIDE_STRENGTH,
 });
 
 /** The prompt makes a new image from the reference images (rather than editing image 1). */
@@ -163,7 +169,14 @@ export function hasOutpaint(o: OutpaintSpec | null): boolean {
 /** A mask painted on image 1 that the request uses (not for a new image from references). */
 const maskInUse = (c: Composer) => !composing(c) && !!c.mask && !!c.refs[0] && c.mask.refKey === c.refs[0].key;
 /** Fork: a Layout is used for a new image from the prompt alone (no input images). */
-export const layoutInUse = (c: Pick<Composer, "refs" | "layout">): boolean => c.refs.length === 0 && usableBoxes(c.layout).length > 0;
+export const layoutInUse = (c: Pick<Composer, "refs" | "layout" | "layoutDoc">): boolean =>
+  c.refs.length === 0 && (usableBoxes(c.layout).length > 0 || docPictures(c.layoutDoc).length > 0 || docPainted(c.layoutDoc));
+
+/** Fork: what a layout has, for its button: areas, pictures and painted layers. */
+export function layoutCount(c: Pick<Composer, "layout" | "layoutDoc">): number {
+  const painted = (c.layoutDoc ?? []).filter((l) => l.visible && l.kind === "paint" && (l.strokes ?? []).some((s) => !s.erase)).length;
+  return usableBoxes(c.layout).length + docPictures(c.layoutDoc).length + painted;
+}
 
 /** Fork: width / height of the image a layout is drawn for (the composer's shape; Auto is square). */
 export function layoutRatio(c: Pick<Composer, "aspect" | "resolution" | "customWidth" | "customHeight">): number {
@@ -175,6 +188,9 @@ const outpaintInUse = (c: Composer) => !composing(c) && hasOutpaint(c.outpaint);
 /** Fork: areas with a text on the painted area: each text is that area's instruction, so Prompt+
  * leaves them as written (it has no view of them; it invented edits, crates/qls-core/src/engine.rs). */
 export const regionsInUse = (c: Composer): boolean => maskInUse(c) && usableBoxes(c.mask!.areas).length > 0;
+
+/** Fork: a quick small preview fits new images, edits and combines (not a painted area, Expand or upscale). */
+export const canPreview = (c: Composer): boolean => c.mode !== "upscale" && c.mode !== "inpaint" && c.mode !== "outpaint" && !maskInUse(c) && !outpaintInUse(c);
 
 /** Composer state -> stable service request. */
 export function buildRequest(c: Composer, parentId?: string | null): GenerationRequest {
@@ -208,7 +224,14 @@ export function buildRequest(c: Composer, parentId?: string | null): GenerationR
     parent_id: parentId ?? null,
     // A prompt Prompt+ wrote already is sent as it is, with the user's words kept beside it.
     ...(reviewed ? { enhanced_from: c.enhancedFrom } : c.enhance && !regionsInUse(c) ? { enhance: true, ...(c.enhanceDetail ? { enhance_detail: true } : {}) } : {}),
-    ...(layout ? { layout: usableBoxes(c.layout) } : {}),
+    ...(layout
+      ? {
+          layout: c.layoutDoc?.length ? docBoxes(c.layoutDoc) : usableBoxes(c.layout),
+          ...(docPictures(c.layoutDoc).length ? { layout_pictures: docPictures(c.layoutDoc) } : {}),
+          ...(docPainted(c.layoutDoc) ? { layout_painted: true } : {}),
+          ...(c.layoutDoc?.length ? { layout_doc: docForRequest(c.layoutDoc) } : {}),
+        }
+      : {}),
   };
 }
 
@@ -250,7 +273,8 @@ export function typedWords(c: Composer): string {
  * continues the scene (Prompt+ can write what the new areas show). */
 export function needsPrompt(c: Composer): boolean {
   // Fork: the boxes of a layout, or areas with a text in Paint area, can be the whole description.
-  if (layoutInUse(c) || (maskInUse(c) && usableBoxes(c.mask!.areas).length > 0)) return false;
+  // A painting alone still needs the prompt to say what it is.
+  if ((layoutInUse(c) && (usableBoxes(c.layout).length > 0 || docPictures(c.layoutDoc).length > 0)) || (maskInUse(c) && usableBoxes(c.mask!.areas).length > 0)) return false;
   return !((maskInUse(c) && !c.mask!.marks && c.inpaintAction === "remove") || outpaintInUse(c));
 }
 
@@ -312,8 +336,10 @@ export function composerFromRecord(g: GenerationRecord, base: Composer): Compose
     loras: (g.loras ?? []).map((l) => l.id),
     // Fork: its layout; the sketch it was drawn as is not a reference to keep.
     layout: req?.layout ?? [],
+    layoutDoc: (req?.layout_doc as LayoutLayer[] | undefined) ?? null,
+    layoutGuide: base.layoutGuide === undefined ? GUIDE_STRENGTH : base.layoutGuide,
   };
-  if (req?.layout?.length) {
+  if (req?.layout?.length || req?.layout_doc?.length) {
     c.refs = [];
     c.create = false;
     c.mask = null;
@@ -330,6 +356,33 @@ export function composerFromRecord(g: GenerationRecord, base: Composer): Compose
 export function variationRequest(g: GenerationRecord): GenerationRequest | null {
   if (!g.request) return null;
   return { ...g.request, seed: null, client: "ui", parent_id: g.id };
+}
+
+/** Fork: is this result a preview (`GenerationRequest::preview`)? */
+export const isPreview = (g: GenerationRecord): boolean => !!g.request?.preview;
+
+/** Fork: another preview of the same request with a new seed. */
+export function anotherPreviewRequest(g: GenerationRecord): GenerationRequest | null {
+  if (!g.request?.preview) return null;
+  return { ...g.request, seed: null, client: "ui", parent_id: g.id };
+}
+
+/** Fork: share of the steps a preview's full-size render draws again from the enlarged preview
+ * (crates/qls-core/src/planner.rs FROM_PREVIEW_STRENGTH: layout kept, detail drawn anew). */
+export const FROM_PREVIEW_STRENGTH = 0.6;
+
+/** Fork: the full-size render of a preview, with its seed and its prompt as written (Prompt+ is not run
+ * again). A new image starts from the preview enlarged, so it keeps its picture: the same seed alone
+ * draws a different picture at another size. Edits and combines run again at full size from their
+ * photos, with the preview's seed. */
+export function fullFromPreviewRequest(g: GenerationRecord): GenerationRequest | null {
+  const r = g.request;
+  if (!r?.preview) return null;
+  const base: GenerationRequest = { ...r, preview: false, prompt: g.prompt, enhance: false, enhanced_from: g.original_prompt ?? r.enhanced_from ?? undefined, seed: g.seed, client: "ui", parent_id: g.id };
+  if (g.mode === "generate" && !r.images?.length && !r.layout_sketch) {
+    return { ...base, images: [`gen:${g.id}`], vary: FROM_PREVIEW_STRENGTH, from_preview: true, layout: undefined };
+  }
+  return base;
 }
 
 /** Share of the steps "More like this" draws again from the image: Subtle 0.5 (the last 4 of 8:

@@ -1,11 +1,11 @@
 import {
-  Brush, Check, ClipboardPaste, Combine, Copy, Download, Ellipsis, Expand, FolderOpen, Heart, ImageUpscale, Images, Info, Layers, Loader2, MousePointerClick, Palette, Pencil, RefreshCw, RotateCcw, SlidersHorizontal, Square, TextCursorInput, Trash2, Wand2, WandSparkles, X,
+  Brush, Check, Maximize2, Shuffle, ClipboardPaste, Combine, Copy, Download, Ellipsis, Expand, FolderOpen, Heart, ImageUpscale, Images, Info, Layers, Loader2, MousePointerClick, Palette, Pencil, RefreshCw, RotateCcw, SlidersHorizontal, Square, TextCursorInput, Trash2, Wand2, WandSparkles, X,
 } from "lucide-react";
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { api, urls } from "../lib/api";
 import {
   compareBase, composerFromRecord, formatDuration, jobLabel, type JobClock, lutInfo, lutLabel, MAX_UPSCALE_AREA, MAX_UPSCALE_SIDE, MODE_LABEL, pipelineSummary, remainingSeconds, sizeForWidth, upscaleRequest, arcLayout,
-  upscalerLabel, upscaleTargets, variationRequest, moreLikeThisRequest, MORE_LIKE_THIS, imageName, type LinkKind, type TimelineLink,
+  upscalerLabel, upscaleTargets, variationRequest, moreLikeThisRequest, anotherPreviewRequest, fullFromPreviewRequest, MORE_LIKE_THIS, imageName, type LinkKind, type TimelineLink,
 } from "../lib/logic";
 import { canCopyImage, native } from "../lib/native";
 import {
@@ -468,6 +468,29 @@ function GenActions({ item, g, showOriginal, onLut }: { item: SessionItem; g: Ge
   const [fav, setFav] = useState(g.favorite);
   return (
     <div className="actions">
+      {g.request?.preview && (
+        <>
+          <ActionButton
+            title={`Render full size: the picture of this preview at the size you chose, with its seed (${g.seed})${g.mode === "generate" && !g.request.images?.length ? ", drawn again from this preview so it keeps its layout" : ""}.`}
+            icon={<Maximize2 size={16} />}
+            label="Render full size"
+            onClick={() => {
+              const r = fullFromPreviewRequest(g);
+              if (r) submitRequest(r);
+            }}
+          />
+          <ActionButton
+            title="Another preview: the same prompt and settings with a new seed"
+            icon={<Shuffle size={16} />}
+            label="Another preview"
+            onClick={() => {
+              const r = anotherPreviewRequest(g);
+              if (r) submitRequest(r);
+            }}
+          />
+          <span className="sep" />
+        </>
+      )}
       {g.prompt && (
         <ActionButton
           title="Reuse prompt: put this prompt back in the box to change it a little. It works on the same image this one was made from; your current settings stay as they are."

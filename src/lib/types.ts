@@ -79,6 +79,18 @@ export interface GenerationRequest {
   layout?: import("./layout").LayoutBox[];
   /** Fork: the drawn layout ("input:<id>"), image 1 for the models that read a sketch. */
   layout_sketch?: string | null;
+  /** Fork: pictures placed on the layout (references after the sketch). */
+  layout_pictures?: import("./layout").LayoutPictureItem[];
+  /** Fork: the sketch has painted strokes. */
+  layout_painted?: boolean;
+  /** Fork: the layout's layers, kept with the image to open it again. */
+  layout_doc?: import("./layout").LayoutLayer[];
+  /** Fork: set by the service once the layout is the job's images (a result's request runs as it is). */
+  layout_prepared?: boolean;
+  /** Fork: "Follow the layout closely": the layout as plain areas, where the steps start. */
+  layout_guide_image?: string;
+  /** Fork: share of the steps drawn again from the guide. */
+  layout_guide?: number;
   /** Fork: areas with a text drawn on image 1 in Paint area (inside `mask`). */
   regions?: import("./layout").LayoutBox[];
   /** Inpaint: coloured marks (a transparent image the mask's size) that the prompt names by colour. */
@@ -87,6 +99,10 @@ export interface GenerationRequest {
   hidden?: boolean;
   /** More like this: a new version of image 1 keeping its layout; the share of the steps redrawn (0..1). */
   vary?: number;
+  /** Fork: a quick small preview (about 512×512, never enlarged, no Fix faces). */
+  preview?: boolean;
+  /** Fork: the full-size render of a new image's preview (image 1, with `vary`), at the request's size. */
+  from_preview?: boolean;
   /** The open project's title: the result's folder when Settings → "A folder for each project" is on. */
   project?: string;
 }
@@ -286,7 +302,7 @@ export interface StatusResponse {
     upscale?: boolean | null;
   };
   /** Fork: `layout` says how the model in use follows a Layout. */
-  profile: { id: string; display_name: string; source: ProfileSource; model?: string; layout?: import("./layout").LayoutStyle; reference_edits?: boolean };
+  profile: { id: string; display_name: string; source: ProfileSource; model?: string; layout?: import("./layout").LayoutStyle; reference_edits?: boolean; multi_reference?: boolean };
   /** Fork: every model to choose from, and whether all its files are there. */
   profiles?: { id: string; display_name: string; model: string; source: ProfileSource; installed: boolean }[];
   gpu: { name: string; vendor: string; unified: boolean; memory_total_mib: number; memory_used_mib: number; memory_free_mib: number; driver_version: string } | null;
@@ -387,7 +403,15 @@ export interface AppConfig {
   enhancerComposePrompt?: string;
   /** Fork: Prompt+ instructions for new images per model id; missing or "" = the model's built-in ones, else the general ones. */
   enhancerModelPrompts?: Record<string, ModelPrompts>;
+  /** Fork: the user's steps, CFG and sampler per model profile id (Settings → Models); unset = the model's own. */
+  modelSampling?: Record<string, ModelSampling>;
   ui: Record<string, unknown>;
+}
+
+export interface ModelSampling {
+  steps?: number | null;
+  cfgScale?: number | null;
+  sampler?: string | null;
 }
 
 export type InstallItemState = "present" | "pending" | "downloading" | "verifying" | "extracting" | "converting" | "done" | "failed" | "cancelled";

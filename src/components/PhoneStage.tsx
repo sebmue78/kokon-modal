@@ -3,12 +3,12 @@
 // Stage.tsx uses these in place of its desktop bar.
 
 import { useBlackStatusBar } from "../lib/theme";
-import { Brush, Copy, Download, Ellipsis, Expand, Heart, ImagePlus, Info, RefreshCw, SlidersHorizontal, TextCursorInput, Trash2, X } from "lucide-react";
+import { Brush, Copy, Download, Ellipsis, Expand, Heart, ImagePlus, Info, Maximize2, RefreshCw, Shuffle, SlidersHorizontal, TextCursorInput, Trash2, X } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { api, urls } from "../lib/api";
 import { haptic } from "../lib/haptics";
-import { composerFromRecord, variationRequest } from "../lib/logic";
+import { anotherPreviewRequest, composerFromRecord, fullFromPreviewRequest, variationRequest } from "../lib/logic";
 import { canCopyImage, native } from "../lib/native";
 import {
   editShownImage, getState, itemSource, removeSessionItem, reusePrompt, selectItem, setState, submitRequest, toastError, toastInfo, updateComposer, useStore, type SessionItem,
@@ -229,6 +229,28 @@ export function PhoneActions({ item, showOriginal, onLut }: { item: SessionItem;
   };
   return (
     <div className="actions phone-actions">
+      {g?.request?.preview && (
+        <>
+          <ActionButton
+            title="Render full size, from this preview"
+            icon={<Maximize2 size={17} />}
+            label="Full size"
+            onClick={() => {
+              const r = fullFromPreviewRequest(g);
+              if (r) submitRequest(r);
+            }}
+          />
+          <ActionButton
+            title="Another preview with a new seed"
+            icon={<Shuffle size={17} />}
+            label="Preview"
+            onClick={() => {
+              const r = anotherPreviewRequest(g);
+              if (r) submitRequest(r);
+            }}
+          />
+        </>
+      )}
       {g?.request && g.mode !== "upscale" && g.mode !== "lut" && g.mode !== "layers" && (
         <ActionButton
           title="Again: same prompt and settings, new seed"
