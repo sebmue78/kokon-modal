@@ -1505,7 +1505,7 @@ impl Engine {
         let plan = planner::plan(&request, &plan_inputs, &rec)?;
         let mut seed = request.seed.unwrap_or_else(random_seed);
         let mut notes = plan.notes.clone();
-        notes.extend(lora_note);
+        notes.extend(lora_note.filter(|n| !n.is_empty()));
         if overflowed {
             notes.push("Made on the standard engine: on Kokon's Mac engine this image's numbers overflowed (it would have come out black).".into());
         } else if standard_engine {

@@ -509,17 +509,30 @@ pub fn resolve(cfg: &AppConfig, requested: Option<&[String]>) -> (Vec<AppliedLor
 /// model's own. Qwen's 8-step Turbo sigmas only fit 8 steps, so other step counts use the
 /// server's schedule; fewer steps on a full Qwen model drop its terminal stretch.
 pub fn sampling(cfg: &AppConfig, requested: Option<&[String]>, rec: &crate::config::RecommendedSettings) -> (crate::config::RecommendedSettings, Option<String>) {
+    // Fork: the user's own steps, CFG and sampler for this model (Settings → Models) first.
+    let (own, own_note) = match cfg.model_sampling.get(&cfg.profile().id) {
+        Some(m) => m.apply(rec),
+        None => (rec.clone(), String::new()),
+    };
+    let (out, note) = lora_sampling(cfg, requested, rec, own);
+    let note = match (own_note.is_empty(), note) {
+        (true, n) => n,
+        (false, None) => Some(own_note),
+        (false, Some(n)) => Some(format!("{own_note} {n}")),
+    };
+    (out, note)
+}
+
+/// The LoRA part of [`sampling`]: `out` is the model's settings with the user's own applied.
+fn lora_sampling(cfg: &AppConfig, requested: Option<&[String]>, rec: &crate::config::RecommendedSettings, mut out: crate::config::RecommendedSettings) -> (crate::config::RecommendedSettings, Option<String>) {
     let (applied, _) = resolve(cfg, requested);
-    let mut out = rec.clone();
     let Some(l) = applied.iter().filter_map(|a| cfg.loras.iter().find(|l| l.id == a.id)).find(|l| l.steps.is_some() || l.cfg_scale.is_some()) else {
         return (out, None);
     };
     let mut parts = Vec::new();
     let mut skipped = None;
     if let Some(s) = l.steps {
-        if s != out.steps {
-            out.turbo_sigmas = false;
-        }
+        out.turbo_sigmas = rec.turbo_sigmas && s == rec.steps;
         // A speed LoRA of a full Qwen-Image 2.1 model (Omni's Turbo LoRA) was distilled for the
         // model's schedule without its terminal stretch (`RecommendedSettings::no_terminal_shift`).
         out.no_terminal_shift = s < rec.steps && !rec.turbo_sigmas && cfg.profile().is_qwen();
@@ -800,6 +813,40 @@ mod tests {
         // Without it: 35 steps at CFG 5 with the server's own schedule.
         let (r, _) = sampling(&cfg, Some(&[]), &rec);
         assert_eq!((r.steps, r.no_terminal_shift), (35, false));
+    }
+
+    #[test]
+    fn the_users_model_settings_apply_and_a_speed_lora_still_wins() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut cfg = AppConfig { sdcpp_dir: dir.path().to_path_buf(), ..AppConfig::default() };
+        let id = cfg.profile().id.clone();
+        let mut own = crate::config::ModelSampling { steps: Some(12), cfg_scale: Some(2.55), sampler: Some(" euler_a ".into()) };
+        own.normalize();
+        assert_eq!((own.steps, own.cfg_scale, own.sampler.as_deref()), (Some(12), Some(2.6), Some("euler_a")));
+        cfg.model_sampling.insert(id.clone(), own);
+        let rec = crate::config::RecommendedSettings::default();
+        let (r, note) = sampling(&cfg, None, &rec);
+        assert_eq!((r.steps, r.cfg_scale, r.sampler.as_str(), r.turbo_sigmas), (12, 2.6, "euler_a", false));
+        assert_eq!(note.unwrap(), "Your model settings: 12 steps, CFG 2.6, sampler euler_a.");
+        // Only the sampler: the model's steps keep their schedule.
+        cfg.model_sampling.insert(id.clone(), crate::config::ModelSampling { sampler: Some("dpm++2m".into()), ..Default::default() });
+        let (r, _) = sampling(&cfg, None, &rec);
+        assert_eq!((r.steps, r.turbo_sigmas, r.sampler.as_str()), (rec.steps, rec.turbo_sigmas, "dpm++2m"));
+        // A speed LoRA's steps win; going back to the model's own step count keeps its sigmas.
+        cfg.model_sampling.insert(id.clone(), crate::config::ModelSampling { steps: Some(20), ..Default::default() });
+        cfg.loras = vec![LoraEntry { steps: Some(rec.steps), ..entry("fast", false, 1.0, "") }];
+        std::fs::create_dir_all(cfg.lora_dir()).unwrap();
+        std::fs::write(cfg.lora_dir().join("fast.safetensors"), b"x").unwrap();
+        let (r, note) = sampling(&cfg, Some(&["fast".into()]), &rec);
+        assert_eq!((r.steps, r.turbo_sigmas), (rec.steps, rec.turbo_sigmas));
+        assert!(note.unwrap().starts_with("Your model settings: 20 steps. "));
+        // Settings for another model change nothing here; empty ones are dropped.
+        cfg.model_sampling.clear();
+        cfg.model_sampling.insert("other".into(), crate::config::ModelSampling { steps: Some(3), ..Default::default() });
+        cfg.model_sampling.insert(id, crate::config::ModelSampling { steps: Some(0), cfg_scale: Some(f32::NAN), sampler: Some(" ".into()) });
+        cfg.normalize();
+        assert_eq!(cfg.model_sampling.len(), 1);
+        assert_eq!(sampling(&cfg, None, &rec).0.steps, rec.steps);
     }
 
     #[test]

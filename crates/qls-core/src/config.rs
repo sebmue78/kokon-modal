@@ -1031,6 +1031,53 @@ pub enum PromptPlusWriter {
     Gemma4,
 }
 
+/// Fork: a model's sampling as the user set it in Settings → Models; None = the model's own.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct ModelSampling {
+    pub steps: Option<u32>,
+    pub cfg_scale: Option<f32>,
+    pub sampler: Option<String>,
+}
+
+impl ModelSampling {
+    pub const MAX_STEPS: u32 = 150;
+    pub const MAX_CFG: f32 = 30.0;
+
+    pub fn is_empty(&self) -> bool {
+        self.steps.is_none() && self.cfg_scale.is_none() && self.sampler.is_none()
+    }
+
+    /// Steps 1..=150, CFG 1..=30 (1 = off) at one decimal, a sampler without spaces; others unset.
+    pub fn normalize(&mut self) {
+        self.steps = self.steps.filter(|s| *s > 0).map(|s| s.min(Self::MAX_STEPS));
+        self.cfg_scale = self.cfg_scale.filter(|c| c.is_finite() && *c > 0.0).map(|c| (c.clamp(1.0, Self::MAX_CFG) * 10.0).round() / 10.0);
+        self.sampler = self.sampler.take().map(|s| s.trim().to_string()).filter(|s| !s.is_empty() && !s.contains(char::is_whitespace));
+    }
+
+    /// The model's settings with these applied, and a note naming what changed ("" when nothing did).
+    /// Steps other than the model's own leave its fixed schedules (Turbo sigmas) to the engine.
+    pub fn apply(&self, rec: &RecommendedSettings) -> (RecommendedSettings, String) {
+        let mut out = rec.clone();
+        let mut parts = Vec::new();
+        if let Some(s) = self.steps.filter(|s| *s != rec.steps) {
+            out.steps = s;
+            out.turbo_sigmas = false;
+            parts.push(format!("{s} steps"));
+        }
+        if let Some(c) = self.cfg_scale.filter(|c| (*c - rec.cfg_scale.max(1.0)).abs() > 0.01) {
+            out.cfg_scale = c;
+            parts.push(if c <= 1.0 { "CFG off".into() } else { format!("CFG {c}") });
+        }
+        if let Some(s) = self.sampler.as_ref().filter(|s| **s != rec.sampler) {
+            out.sampler = s.clone();
+            parts.push(format!("sampler {s}"));
+        }
+        let note = if parts.is_empty() { String::new() } else { format!("Your model settings: {}.", parts.join(", ")) };
+        (out, note)
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct AppConfig {
@@ -1143,6 +1190,9 @@ pub struct AppConfig {
     /// (`enhancer::PromptKind`), used instead of the ones above for that model. "": the model's built-in
     /// ones (`enhancer::model_prompt`, Juggernaut Moss Turbo), else the general ones.
     pub enhancer_model_prompts: std::collections::BTreeMap<String, ModelPrompts>,
+    /// Fork: the user's steps, CFG and sampler per model (profile id), Settings → Models. Unset fields
+    /// keep the model's own (`RecommendedSettings`); a LoRA's own steps and CFG still win over them.
+    pub model_sampling: std::collections::BTreeMap<String, ModelSampling>,
     /// The user's LoRAs (Settings → LoRA), each a copy in `lora_dir`. Changed only through the
     /// LoRA endpoints: a whole-config save keeps the current list (`Engine::set_config`).
     pub loras: Vec<LoraEntry>,
@@ -1200,6 +1250,7 @@ impl Default for AppConfig {
             enhancer_edit_prompt: String::new(),
             enhancer_compose_prompt: String::new(),
             enhancer_model_prompts: Default::default(),
+            model_sampling: Default::default(),
             loras: vec![],
             ui: serde_json::json!({}),
         }
@@ -1524,6 +1575,10 @@ impl AppConfig {
             }
         }
         self.enhancer_model_prompts.retain(|_, p| !p.is_empty());
+        for m in self.model_sampling.values_mut() {
+            m.normalize();
+        }
+        self.model_sampling.retain(|_, m| !m.is_empty());
         for p in &mut self.profiles {
             p.source = if p.id == OFFICIAL_PROFILE_ID || EXTRA_CATALOG_PROFILES.contains(&p.id.as_str()) { ProfileSource::Official } else { ProfileSource::User };
             if p.model.trim().is_empty() {

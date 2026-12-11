@@ -12,6 +12,7 @@ import { LoraSettings } from "./LoraSettings";
 import { AiAgents } from "./AiAgents";
 import { RemoteAccess } from "./RemoteAccess";
 import { UpscalerControls } from "./Upscalers";
+import { FALLBACK_SAMPLERS, NumField } from "./Advanced";
 import { PromptWriterControls } from "./PromptWriter";
 import { WHATS_NEW_VERSION } from "./WhatsNew";
 import { FORK_REPO_URL, UPSTREAM_AUTHOR, UPSTREAM_REPO_URL } from "../lib/fork";
@@ -20,7 +21,7 @@ import { CATALOG_MODELS } from "../lib/models";
 /** Fork: catalog models besides Qwen, by profile id (qls-core `EXTRA_CATALOG_PROFILES`). */
 /** Fork: catalog models besides Qwen, by profile id (`lib/models.ts`). */
 const EXTRA_MODELS = CATALOG_MODELS;
-import type { AppConfig, Check, EnhancerDefaults, InstallStatus, MacBenchState, ModelProfile, ModelPrompts as ModelPromptsT, ModelsStatus, PromptKind, SetupReport, TextEncoderPlacement } from "../lib/types";
+import type { AppConfig, Check, EnhancerDefaults, InstallStatus, MacBenchState, ModelProfile, ModelPrompts as ModelPromptsT, ModelSampling as ModelSamplingT, ModelsStatus, PromptKind, SetupReport, TextEncoderPlacement } from "../lib/types";
 import { IconButton, Seg, Switch } from "./ui";
 import { autoCheckEnabled, checkForUpdate } from "../lib/updates";
 
@@ -160,6 +161,44 @@ const PROMPT_KINDS: { kind: PromptKind; label: string; help: string }[] = [
   { kind: "area", label: "Painted area", help: "What goes into a brushed area." },
   { kind: "expand", label: "Expand", help: "What the new borders of an expanded image show." },
 ];
+
+/** Fork: the user's steps, CFG and sampler for one model; empty fields keep the model's own. */
+function ModelSamplingCard(props: { profile: ModelProfile; value: ModelSamplingT; onChange: (v: ModelSamplingT) => void }) {
+  const rec = props.profile.recommendedSettings as { steps?: number; cfg_scale?: number; sampler?: string };
+  const v = props.value;
+  const samplers = useStore((s) => (s.status?.server as { samplers?: string[] } | undefined)?.samplers);
+  const own = v.steps != null || v.cfgScale != null || !!v.sampler;
+  const modelCfg = Math.max(1, rec.cfg_scale ?? 1);
+  return (
+    <div className="setting-card" style={{ flexDirection: "column", alignItems: "stretch" }}>
+      <div className="setting-card-text">
+        <strong>Steps, CFG and sampler</strong>
+        <span className="muted">
+          For {props.profile.displayName}; empty fields use the model's own ({rec.steps ?? "?"} steps, {modelCfg <= 1 ? "no CFG" : `CFG ${modelCfg}`}, {rec.sampler ?? "euler"}). Turbo models are made
+          for their step count and no CFG: more steps rarely help, and CFG above 1 doubles the time and often burns the image. A LoRA with its own steps and CFG still sets them while it is on.
+        </span>
+      </div>
+      <NumField label="Steps" value={v.steps} placeholder={String(rec.steps ?? "")} min={1} max={150} onChange={(n) => props.onChange({ ...v, steps: n == null ? null : Math.round(n) })} />
+      <NumField label="CFG (1 = off)" value={v.cfgScale} placeholder={String(modelCfg)} min={1} max={30} step={0.1} onChange={(n) => props.onChange({ ...v, cfgScale: n })} />
+      <label className="field-row">
+        <span>Sampler</span>
+        <select className="select" value={v.sampler ?? ""} onChange={(e) => props.onChange({ ...v, sampler: e.target.value || null })}>
+          <option value="">Model's own ({rec.sampler ?? "euler"})</option>
+          {(samplers?.length ? samplers : FALLBACK_SAMPLERS).map((s) => (
+            <option key={s} value={s}>
+              {s}
+            </option>
+          ))}
+        </select>
+      </label>
+      {own && (
+        <button className="btn" style={{ alignSelf: "flex-start" }} onClick={() => props.onChange({})}>
+          <RotateCcw size={15} /> Use the model's own
+        </button>
+      )}
+    </div>
+  );
+}
 
 /** Fork: the Prompt+ kinds a model does (its capabilities). */
 function modelKinds(p: ModelProfile): PromptKind[] {
@@ -865,6 +904,7 @@ export function Settings() {
                   <PathField label="Vision projector (mmproj)" value={profile.visionProjector ?? ""} onChange={(v) => setProfile({ visionProjector: v || null })} />
                 </>
               )}
+              <ModelSamplingCard profile={profile} value={cfg.modelSampling?.[profile.id] ?? {}} onChange={(v) => set({ modelSampling: { ...(cfg.modelSampling ?? {}), [profile.id]: v } })} />
               {ms?.dit.update && (
                 <div className="setting-card">
                   <div className="setting-card-text">

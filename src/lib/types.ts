@@ -387,7 +387,15 @@ export interface AppConfig {
   enhancerComposePrompt?: string;
   /** Fork: Prompt+ instructions for new images per model id; missing or "" = the model's built-in ones, else the general ones. */
   enhancerModelPrompts?: Record<string, ModelPrompts>;
+  /** Fork: the user's steps, CFG and sampler per model profile id (Settings → Models); unset = the model's own. */
+  modelSampling?: Record<string, ModelSampling>;
   ui: Record<string, unknown>;
+}
+
+export interface ModelSampling {
+  steps?: number | null;
+  cfgScale?: number | null;
+  sampler?: string | null;
 }
 
 export type InstallItemState = "present" | "pending" | "downloading" | "verifying" | "extracting" | "converting" | "done" | "failed" | "cancelled";
