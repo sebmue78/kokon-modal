@@ -10,7 +10,7 @@ import { useSyncExternalStore } from "react";
 import { markFresh } from "../components/Cocoon";
 import { api, ApiError, setPrivateInputs, subscribe, urls } from "./api";
 import { sketchPng } from "./layout";
-import { activeLoras, layoutRatio, lorasFor, buildRequest, composing, emptyComposer, goneVersions, isGenericName, macEngineDefaultDue, needsPrompt, newKey, pageOutdated, persistentAdvanced, refFromGen, refFromInput, reviewRequest, stageFitsPreview, starPromptDue, timelineLinks, typedWords, undoTarget, versionLabels, wantsPromptReview, type CompareMode, type Composer, type Ref } from "./logic";
+import { activeLoras, canPreview, layoutRatio, lorasFor, buildRequest, composing, emptyComposer, goneVersions, isGenericName, macEngineDefaultDue, needsPrompt, newKey, pageOutdated, persistentAdvanced, refFromGen, refFromInput, reviewRequest, stageFitsPreview, starPromptDue, timelineLinks, typedWords, undoTarget, versionLabels, wantsPromptReview, type CompareMode, type Composer, type Ref } from "./logic";
 import type { TipTask } from "./modelTips";
 import { keepLabsIn, labsChanged, labSources, loadLab, type LabStore } from "./layerDoc";
 import type { AppErrorBody, GenerationRecord, GenerationRequest, InputRecord, JobView, LoraItem, MacBenchState, ServerState, StatusResponse } from "./types";
@@ -1326,16 +1326,18 @@ export function addResult(g: GenerationRecord) {
   });
 }
 
-export async function submitComposer() {
+export async function submitComposer(opts?: { preview?: boolean }) {
   const s = getState();
   if (s.review) return;
   if (wantsPromptReview(s.composer)) return startPromptReview();
+  const preview = !!opts?.preview && canPreview(s.composer);
   const target = composing(s.composer) ? undefined : s.composer.refs[0]?.source;
   const parent = target?.startsWith("gen:") ? target.slice(4) : null;
   // Only the LoRAs of the model in use (each LoRA is kept for the model it was loaded for).
   const req: GenerationRequest = { ...buildRequest(s.composer, parent), loras: activeLoras(s.composer, lorasFor(s.loras, s.status?.profile.model)) };
   // Made from the layers lab: a step, out of the gallery (only the image saved from the lab shows).
   if (s.overlay === "layers" || isLabStep(target)) req.hidden = true;
+  if (preview) req.preview = true;
   if (!typedWords(s.composer) && needsPrompt(s.composer)) {
     toastInfo("Describe what to create or change.");
     return;
@@ -1352,7 +1354,8 @@ export async function submitComposer() {
   }
   if (await submitRequest(req)) {
     setState((st) => {
-      const sent = st.composer.prompt.trim() === req.prompt;
+      // A preview keeps the prompt in the box, to change it and look again.
+      const sent = !preview && st.composer.prompt.trim() === req.prompt;
       return {
         lastPrompt: st.composer.enhancedFrom ?? req.prompt,
         composer: { ...st.composer, prompt: sent ? "" : st.composer.prompt, enhancedFrom: sent ? null : st.composer.enhancedFrom, seed: null },

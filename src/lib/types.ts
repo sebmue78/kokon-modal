@@ -87,6 +87,10 @@ export interface GenerationRequest {
   hidden?: boolean;
   /** More like this: a new version of image 1 keeping its layout; the share of the steps redrawn (0..1). */
   vary?: number;
+  /** Fork: a quick small preview (about 512×512, never enlarged, no Fix faces). */
+  preview?: boolean;
+  /** Fork: the full-size render of a new image's preview (image 1, with `vary`), at the request's size. */
+  from_preview?: boolean;
   /** The open project's title: the result's folder when Settings → "A folder for each project" is on. */
   project?: string;
 }

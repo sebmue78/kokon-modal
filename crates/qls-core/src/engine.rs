@@ -1470,6 +1470,7 @@ impl Engine {
                 request.outpaint = None;
                 request.layout.clear();
                 request.vary = None;
+                request.from_preview = false;
                 request.read_scene = None;
                 request.width = None;
                 request.height = None;
@@ -1856,6 +1857,8 @@ impl Engine {
             && !faces_done
             && contents.len() == 1
             && cfg.fix_faces
+            // A preview is for judging the picture quickly: its faces are fixed in the full-size render.
+            && !request.preview
             && profile.capabilities.inpaint
             && (!caps.is_mac_engine() || (caps.img_feature("init_image") && caps.img_feature("mask_image")))
             && matches!(plan.mode, ResolvedMode::Generate | ResolvedMode::Edit | ResolvedMode::MultiReference | ResolvedMode::Compose)

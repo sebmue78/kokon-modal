@@ -176,6 +176,9 @@ const outpaintInUse = (c: Composer) => !composing(c) && hasOutpaint(c.outpaint);
  * leaves them as written (it has no view of them; it invented edits, crates/qls-core/src/engine.rs). */
 export const regionsInUse = (c: Composer): boolean => maskInUse(c) && usableBoxes(c.mask!.areas).length > 0;
 
+/** Fork: a quick small preview fits new images, edits and combines (not a painted area, Expand or upscale). */
+export const canPreview = (c: Composer): boolean => c.mode !== "upscale" && c.mode !== "inpaint" && c.mode !== "outpaint" && !maskInUse(c) && !outpaintInUse(c);
+
 /** Composer state -> stable service request. */
 export function buildRequest(c: Composer, parentId?: string | null): GenerationRequest {
   const maskValid = maskInUse(c);
@@ -330,6 +333,33 @@ export function composerFromRecord(g: GenerationRecord, base: Composer): Compose
 export function variationRequest(g: GenerationRecord): GenerationRequest | null {
   if (!g.request) return null;
   return { ...g.request, seed: null, client: "ui", parent_id: g.id };
+}
+
+/** Fork: is this result a preview (`GenerationRequest::preview`)? */
+export const isPreview = (g: GenerationRecord): boolean => !!g.request?.preview;
+
+/** Fork: another preview of the same request with a new seed. */
+export function anotherPreviewRequest(g: GenerationRecord): GenerationRequest | null {
+  if (!g.request?.preview) return null;
+  return { ...g.request, seed: null, client: "ui", parent_id: g.id };
+}
+
+/** Fork: share of the steps a preview's full-size render draws again from the enlarged preview
+ * (crates/qls-core/src/planner.rs FROM_PREVIEW_STRENGTH: layout kept, detail drawn anew). */
+export const FROM_PREVIEW_STRENGTH = 0.6;
+
+/** Fork: the full-size render of a preview, with its seed and its prompt as written (Prompt+ is not run
+ * again). A new image starts from the preview enlarged, so it keeps its picture: the same seed alone
+ * draws a different picture at another size. Edits and combines run again at full size from their
+ * photos, with the preview's seed. */
+export function fullFromPreviewRequest(g: GenerationRecord): GenerationRequest | null {
+  const r = g.request;
+  if (!r?.preview) return null;
+  const base: GenerationRequest = { ...r, preview: false, prompt: g.prompt, enhance: false, enhanced_from: g.original_prompt ?? r.enhanced_from ?? undefined, seed: g.seed, client: "ui", parent_id: g.id };
+  if (g.mode === "generate" && !r.images?.length && !r.layout_sketch) {
+    return { ...base, images: [`gen:${g.id}`], vary: FROM_PREVIEW_STRENGTH, from_preview: true, layout: undefined };
+  }
+  return base;
 }
 
 /** Share of the steps "More like this" draws again from the image: Subtle 0.5 (the last 4 of 8:

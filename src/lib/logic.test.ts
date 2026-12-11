@@ -16,7 +16,7 @@ import {
   planPipeline, remainingSeconds, sizeForWidth, timeAgo, upscaleRequest, upscaleTargets, versionLabels, type JobClock, type Ref,
   neighbourAfterRemoval, pageOutdated, previewIndex, starPromptDue, STAR_PROMPT_AFTER, formatBytes, formatDuration, installItemShort, installItemText, installProgress, installStep, installTimeLeft, timelineLinks, undoTarget, aspectLabel, parseRatio, sizeForRatio, sizeForLongSide, expandToRatio, expandToSize, arcLayout,
   goneVersions, moreLikeThisRequest, MORE_LIKE_THIS, PREVIEW_SIDE, stageFitsPreview, viewerWantsFull,
-  layersPlusProgress,
+  layersPlusProgress, anotherPreviewRequest, canPreview, fullFromPreviewRequest, isPreview, FROM_PREVIEW_STRENGTH,
 } from "./logic";
 import type { GenerationRecord, InstallItem, JobView, LoraItem, Plan } from "./types";
 
@@ -882,5 +882,36 @@ describe("layersPlusProgress", () => {
     expect(seq[1].frac).toBeLessThanOrEqual(0.3);
     expect(seq[3].text).toBe("step 3 of 12");
     expect(layersPlusProgress(job({ stage: "generating", step: [3, 12], seconds_per_step: 3 }), 0).text).toBe("step 3 of 12 · about 27 s left");
+  });
+});
+
+describe("previews", () => {
+  const g = {
+    id: "p1",
+    mode: "generate",
+    prompt: "A cat on a red sofa, soft light",
+    original_prompt: "a cat",
+    seed: 1234,
+    request: { prompt: "a cat", mode: "auto", images: [], quality: "balanced", seed: null, enhance: true, aspect_ratio: "16:9", preview: true, advanced: {} },
+  } as unknown as GenerationRecord;
+  it("renders a new image full size from the preview, with its seed and written prompt", () => {
+    const r = fullFromPreviewRequest(g)!;
+    expect(r).toMatchObject({ images: ["gen:p1"], vary: FROM_PREVIEW_STRENGTH, from_preview: true, preview: false, seed: 1234, enhance: false, aspect_ratio: "16:9", parent_id: "p1" });
+    expect([r.prompt, r.enhanced_from]).toEqual([g.prompt, "a cat"]);
+  });
+  it("runs an edit again at full size with the preview's seed", () => {
+    const e = { ...g, mode: "edit", request: { ...g.request!, images: ["input:a"] } } as GenerationRecord;
+    const r = fullFromPreviewRequest(e)!;
+    expect(r).toMatchObject({ images: ["input:a"], preview: false, seed: 1234 });
+    expect(r.vary).toBeUndefined();
+  });
+  it("makes another preview with a new seed; only previews have these", () => {
+    expect(anotherPreviewRequest(g)).toMatchObject({ preview: true, seed: null, parent_id: "p1" });
+    const full = { ...g, request: { ...g.request!, preview: false } } as GenerationRecord;
+    expect([fullFromPreviewRequest(full), anotherPreviewRequest(full), isPreview(full), isPreview(g)]).toEqual([null, null, false, true]);
+  });
+  it("is offered for new images, edits and combines only", () => {
+    expect(canPreview(emptyComposer())).toBe(true);
+    expect(canPreview({ ...emptyComposer(), mode: "upscale" })).toBe(false);
   });
 });

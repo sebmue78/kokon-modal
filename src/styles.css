@@ -462,6 +462,8 @@ svg { display: block; flex: none; }
 .send { width: 36px; height: 36px; flex: none; padding: 0; aspect-ratio: 1; border-radius: 50%; background: var(--invert-bg); color: var(--invert-text); display: grid; place-items: center; box-shadow: 0 6px 16px -6px rgba(13, 13, 13, 0.5); transition: transform 0.2s var(--ease), opacity 0.2s; }
 .send:hover:not(:disabled) { transform: translateY(-1px); }
 .send:disabled { opacity: 0.25; box-shadow: none; }
+/* Fork: Preview, the quieter button next to send. */
+.send.preview-send { background: var(--surface-3); color: var(--text); box-shadow: none; margin-right: 6px; }
 
 /* popovers */
 .popover { position: absolute; z-index: 40; min-width: 200px; background: var(--bg); border-radius: 16px; box-shadow: var(--shadow); padding: 6px; animation: pop-in 0.22s var(--ease) both; }

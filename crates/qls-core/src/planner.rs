@@ -335,6 +335,14 @@ pub struct GenerationRequest {
     /// Text to image started from the image (img2img), not an edit.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub vary: Option<f32>,
+    /// Fork: a quick preview: new images, edits and combines rendered at about [`PREVIEW_AREA`] (never
+    /// enlarged), without Fix faces, to judge the picture before the full-size render.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub preview: bool,
+    /// Fork: the full-size render of a new image's preview (image 1, with `vary`): sized as a new image
+    /// from the request's size settings (the preview's shape), not the preview's own size.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub from_preview: bool,
     /// The title of the app's project the result joins: its folder when `AppConfig::project_folders`
     /// is on (sent by the app only).
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -940,6 +948,15 @@ pub fn upscale_target(src: Size, spec: &UpscaleSpec) -> Result<Size, AppError> {
     Ok(t)
 }
 
+/// Fork: a preview's area (`GenerationRequest::preview`), about 512×512: a quarter of 1 MP, so it takes
+/// roughly a quarter of the time, and every model in the catalog still draws a whole picture at it.
+pub const PREVIEW_AREA: u64 = 512 * 512;
+
+/// Fork: share of the steps a preview's full-size render draws again from the enlarged preview: between
+/// More like this's Subtle (0.5, same picture, new details) and Strong (0.7, subject could move), so the
+/// layout stays and the detail of the larger size is drawn anew. Not benchmarked on its own yet.
+pub const FROM_PREVIEW_STRENGTH: f32 = 0.6;
+
 fn detect_mode(req: &GenerationRequest, inputs: &PlanInputs) -> Result<(ResolvedMode, bool, String), AppError> {
     let n = inputs.image_sizes.len();
     let has_mask = req.mask.is_some() && inputs.mask.as_ref().map(|m| m.2 > 0.0).unwrap_or(false);
@@ -1107,8 +1124,8 @@ pub fn plan(req: &GenerationRequest, inputs: &PlanInputs, rec: &RecommendedSetti
     let mut outpaint = None;
     let mut inpaint_region = None;
     let mut strength = None;
-    let output: Size;
-    let working: WorkingCanvas;
+    let mut output: Size;
+    let mut working: WorkingCanvas;
 
     match mode {
         ResolvedMode::Generate | ResolvedMode::Compose => {
@@ -1133,7 +1150,27 @@ pub fn plan(req: &GenerationRequest, inputs: &PlanInputs, rec: &RecommendedSetti
                     },
                 },
             };
-            if let Some(v) = req.vary {
+            if let (Some(v), true) = (req.vary, req.from_preview) {
+                // Fork: a preview's full-size render: the size a new image of this request gets, in the
+                // preview's shape, started from the preview enlarged (its layout and look).
+                let src = inputs.image_sizes[0];
+                let target = match explicit_dims {
+                    Some((w, h)) => {
+                        if !(64..=rec.max_side).contains(&w) || !(64..=rec.max_side).contains(&h) {
+                            return Err(AppError::invalid(format!("Width and height must be between 64 and {}.", rec.max_side)));
+                        }
+                        Size::new(w, h)
+                    }
+                    None => {
+                        let area = cap(tier_area.unwrap_or(rec.area_balanced), &mut notes);
+                        size_for_aspect(src.width as f64 / src.height as f64, area, rec)
+                    }
+                };
+                let area = cap(target.area(), &mut notes);
+                working = plan_working_canvas(target, &CanvasLimits { min_side: 64, ..limits(area, rec) });
+                output = target;
+                strength = Some(if v.is_finite() { v.clamp(0.1, 1.0) } else { FROM_PREVIEW_STRENGTH });
+            } else if let Some(v) = req.vary {
                 // The image's own size and shape, rendered at the preset's size as an edit is.
                 let src = inputs.image_sizes[0];
                 let wanted = match req.resolution {
@@ -1337,6 +1374,26 @@ pub fn plan(req: &GenerationRequest, inputs: &PlanInputs, rec: &RecommendedSetti
         optimized = true;
         notes.push("Memory optimization enabled for this size.".into());
     }
+    // Fork: a preview renders the same picture small and keeps it small.
+    if req.preview {
+        if req.vary.is_some() || !matches!(mode, ResolvedMode::Generate | ResolvedMode::Compose | ResolvedMode::Edit | ResolvedMode::MultiReference) {
+            return Err(AppError::invalid("A preview is made of new images, edits and combines."));
+        }
+        let c = working.content;
+        if c.area() > PREVIEW_AREA {
+            let k = (PREVIEW_AREA as f64 / c.area() as f64).sqrt();
+            let small = Size::new(((c.width as f64 * k).round() as u32).max(64), ((c.height as f64 * k).round() as u32).max(64));
+            working = plan_working_canvas(small, &CanvasLimits { min_side: 64, ..limits(small.area(), rec) });
+            for r in &mut references {
+                if r.canvas.canvas.area() > working.canvas.area() {
+                    r.canvas = ref_canvas(r.source, working.canvas.area(), rec);
+                }
+            }
+        }
+        output = working.content;
+        notes.retain(|n| !n.starts_with("Resolution reduced"));
+        notes.push(format!("Preview at {}×{}: Render full size makes it at the size you chose, from this picture.", output.width, output.height));
+    }
     // Large discrete GPUs: decode tiles shaped to the image (fewer, larger tiles); others keep
     // the server's square tiles.
     let large_gpu = !inputs.unified_memory && inputs.vram_total_mib.map(|m| m as f64 / 1024.0 >= 15.0).unwrap_or(false);
@@ -1533,6 +1590,44 @@ mod tests {
     }
     fn inputs(sizes: &[(u32, u32)]) -> PlanInputs {
         PlanInputs { image_sizes: sizes.iter().map(|(w, h)| Size::new(*w, *h)).collect(), mask: None, vram_total_mib: Some(16303), ..Default::default() }
+    }
+
+    #[test]
+    fn a_preview_renders_the_same_shape_small_and_keeps_it_small() {
+        let mut r = req("a lighthouse at dusk");
+        r.aspect_ratio = Some("16:9".into());
+        let full = plan(&r, &inputs(&[]), &rec()).unwrap();
+        r.preview = true;
+        let p = plan(&r, &inputs(&[]), &rec()).unwrap();
+        assert!(p.output.area() <= PREVIEW_AREA * 11 / 10 && p.output.area() >= PREVIEW_AREA * 8 / 10, "{:?}", p.output);
+        assert_eq!(p.output, Size::new(p.content.width, p.content.height), "not enlarged");
+        let shape = |s: Size| s.width as f64 / s.height as f64;
+        assert!((shape(p.output) - shape(full.output)).abs() < 0.03);
+        assert!(p.notes.iter().any(|n| n.starts_with("Preview at")));
+        // An edit: the photo as a reference no larger than the preview.
+        let e = GenerationRequest { mode: Mode::Edit, images: vec!["input:a".into()], preview: true, ..req("make it night") };
+        let p = plan(&e, &inputs(&[(3000, 2000)]), &rec()).unwrap();
+        assert!(p.output.area() <= PREVIEW_AREA * 11 / 10);
+        assert!(p.references.iter().all(|r| r.canvas.canvas.area() <= p.working.area()));
+        // Not for painted areas, expansions or upscales.
+        let i = GenerationRequest { mode: Mode::Upscale, images: vec!["input:a".into()], preview: true, ..req("") };
+        assert!(plan(&i, &inputs(&[(800, 600)]), &rec()).is_err());
+    }
+
+    #[test]
+    fn a_previews_full_render_has_the_new_images_size_from_the_preview() {
+        let mut r = req("a lighthouse at dusk");
+        r.aspect_ratio = Some("16:9".into());
+        let full = plan(&r, &inputs(&[]), &rec()).unwrap();
+        r.images = vec!["gen:p".into()];
+        r.vary = Some(FROM_PREVIEW_STRENGTH);
+        r.from_preview = true;
+        let p = plan(&r, &inputs(&[(683, 384)]), &rec()).unwrap();
+        assert_eq!((p.mode, p.output, p.strength), (ResolvedMode::Generate, full.output, Some(FROM_PREVIEW_STRENGTH)));
+        // An exact size asked for is kept.
+        r.width = Some(1920);
+        r.height = Some(1080);
+        assert_eq!(plan(&r, &inputs(&[(683, 384)]), &rec()).unwrap().output, Size::new(1920, 1080));
     }
 
     #[test]
