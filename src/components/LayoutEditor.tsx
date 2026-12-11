@@ -242,7 +242,7 @@ export function LayoutEditor() {
           {full ? `At most ${MAX_BOXES} areas. ` : ""}
           {drawing != null ? (drawing < 3 ? "An outline needs at least 3 points. " : "Click the first point to close the area (Backspace: undo a point, Esc: stop). ") : ""}
           {empty ? `${empty === 1 ? "An area" : `${empty} areas`} without text will be left out. ` : ""}
-          {!sketchModel && docPainted(layers) ? `${model} doesn't see the painting: only areas and pictures reach it. ` : ""}
+          {!sketchModel && guide == null && docPainted(layers) ? `${model} doesn't see the painting without Follow closely. ` : ""}
           {!none && layoutHint(style, model)}
         </span>
         <button className="btn primary" disabled={none} onClick={done}>
