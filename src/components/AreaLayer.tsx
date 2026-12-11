@@ -40,9 +40,12 @@ export interface AreaLayerProps {
   onDrawing?: (points: number | null) => void;
   /** Over a photo: text fields get a light backing to stay readable. */
   onPhoto?: boolean;
+  /** Fork: number (and color) of the first area, for a layout's later areas layers. */
+  numberFrom?: number;
 }
 
-export function AreaLayer({ boxes, setBoxes, tool, full, placeholder, zoom = 1, empty, onDrawing, onPhoto }: AreaLayerProps) {
+export function AreaLayer({ boxes, setBoxes, tool, full, placeholder, zoom = 1, empty, onDrawing, onPhoto, numberFrom = 0 }: AreaLayerProps) {
+  const color = (i: number) => BOX_COLORS[(numberFrom + i) % BOX_COLORS.length];
   const rootRef = useRef<HTMLDivElement>(null);
   const drag = useRef<Drag | null>(null);
   const textRefs = useRef<(HTMLTextAreaElement | null)[]>([]);
@@ -201,7 +204,7 @@ export function AreaLayer({ boxes, setBoxes, tool, full, placeholder, zoom = 1, 
   // While an outline is being drawn, nothing does. Without a tool, nothing takes clicks.
   const through = tool === "lasso" || tool === "free";
   const cls = ["area-layer", tool ? `tool-${tool}` : "passive", through ? "through" : "", lasso || freePath ? "drawing" : "", full ? "full" : "", onPhoto ? "on-photo" : ""].filter(Boolean).join(" ");
-  const nextColor = BOX_COLORS[boxes.length % BOX_COLORS.length];
+  const nextColor = color(boxes.length);
 
   return (
     <div
@@ -220,7 +223,7 @@ export function AreaLayer({ boxes, setBoxes, tool, full, placeholder, zoom = 1, 
       onPointerLeave={() => setHover(null)}
     >
       <svg className="layout-shapes" viewBox="0 0 1000 1000" preserveAspectRatio="none">
-        {boxes.map((b, i) => (isShape(b) ? <polygon key={i} className={active === i ? "active" : ""} points={svgPoints(b.points!)} style={{ ["--box" as string]: BOX_COLORS[i % BOX_COLORS.length] }} /> : null))}
+        {boxes.map((b, i) => (isShape(b) ? <polygon key={i} className={active === i ? "active" : ""} points={svgPoints(b.points!)} style={{ ["--box" as string]: color(i) }} /> : null))}
         {lasso && <polyline className="layout-lasso-line" points={svgPoints(hover ? [...lasso, hover] : lasso)} style={{ ["--box" as string]: nextColor }} />}
         {freePath && <polyline className="layout-lasso-line free" points={svgPoints(freePath)} style={{ ["--box" as string]: nextColor }} />}
       </svg>
@@ -235,7 +238,7 @@ export function AreaLayer({ boxes, setBoxes, tool, full, placeholder, zoom = 1, 
         <div
           key={i}
           className={`layout-box ${isShape(b) ? "shape" : ""} ${active === i ? "active" : ""}`}
-          style={{ left: `${b.x * 100}%`, top: `${b.y * 100}%`, width: `${b.w * 100}%`, height: `${b.h * 100}%`, ["--box" as string]: BOX_COLORS[i % BOX_COLORS.length] }}
+          style={{ left: `${b.x * 100}%`, top: `${b.y * 100}%`, width: `${b.w * 100}%`, height: `${b.h * 100}%`, ["--box" as string]: color(i) }}
           onPointerDown={(e) => {
             if (!through) e.stopPropagation();
             setActive(i);
@@ -248,7 +251,7 @@ export function AreaLayer({ boxes, setBoxes, tool, full, placeholder, zoom = 1, 
             onClick={() => through && textRefs.current[i]?.focus()}
             title={through ? "Drag to move, click to write" : "Drag to move"}
           >
-            <span className="layout-num">{i + 1}</span>
+            <span className="layout-num">{numberFrom + i + 1}</span>
             <span className="spacer" />
             <button className="layout-del" title="Delete this area" onPointerDown={(e) => e.stopPropagation()} onClick={() => remove(i)}>
               <Trash2 size={12} />
@@ -277,7 +280,7 @@ export function AreaLayer({ boxes, setBoxes, tool, full, placeholder, zoom = 1, 
           <div
             key={k}
             className="layout-vertex"
-            style={{ left: `${x * 100}%`, top: `${y * 100}%`, ["--box" as string]: BOX_COLORS[active % BOX_COLORS.length] }}
+            style={{ left: `${x * 100}%`, top: `${y * 100}%`, ["--box" as string]: color(active) }}
             onPointerDown={onVertexDown(active, k)}
             title="Drag to move this point"
           />

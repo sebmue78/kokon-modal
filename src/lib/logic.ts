@@ -1,6 +1,6 @@
 // Pure UI logic (unit-tested in logic.test.ts).
 
-import { usableBoxes, type LayoutBox } from "./layout";
+import { docBoxes, docForRequest, docPainted, docPictures, usableBoxes, type LayoutBox, type LayoutLayer } from "./layout";
 import type { Advanced, GenerationRecord, GenerationRequest, InpaintAction, InputRecord, InstallItem, InstallStatus, JobView, LoraItem, LutInfo, MacBenchState, Mode, ModelsStatus, StatusResponse, OutpaintSpec, Plan, Quality, ResolutionMode, Size } from "./types";
 
 export interface Ref {
@@ -50,6 +50,8 @@ export interface Composer {
   loras: string[] | null;
   /** Fork: Layout boxes for a new image without input images (`layoutInUse`). */
   layout?: LayoutBox[];
+  /** Fork: the layout's layers (areas, paint, pictures), bottom first; `layout` holds its visible areas. */
+  layoutDoc?: LayoutLayer[] | null;
 }
 
 /** A preset name from any version: older ones also had "turbo" (now Fast) and "ultra" (now Quality). */
@@ -82,6 +84,7 @@ export const emptyComposer = (prefs?: Partial<Composer>): Composer => ({
   create: false,
   loras: null,
   layout: [],
+  layoutDoc: null,
 });
 
 /** The prompt makes a new image from the reference images (rather than editing image 1). */
@@ -163,7 +166,14 @@ export function hasOutpaint(o: OutpaintSpec | null): boolean {
 /** A mask painted on image 1 that the request uses (not for a new image from references). */
 const maskInUse = (c: Composer) => !composing(c) && !!c.mask && !!c.refs[0] && c.mask.refKey === c.refs[0].key;
 /** Fork: a Layout is used for a new image from the prompt alone (no input images). */
-export const layoutInUse = (c: Pick<Composer, "refs" | "layout">): boolean => c.refs.length === 0 && usableBoxes(c.layout).length > 0;
+export const layoutInUse = (c: Pick<Composer, "refs" | "layout" | "layoutDoc">): boolean =>
+  c.refs.length === 0 && (usableBoxes(c.layout).length > 0 || docPictures(c.layoutDoc).length > 0 || docPainted(c.layoutDoc));
+
+/** Fork: what a layout has, for its button: areas, pictures and painted layers. */
+export function layoutCount(c: Pick<Composer, "layout" | "layoutDoc">): number {
+  const painted = (c.layoutDoc ?? []).filter((l) => l.visible && l.kind === "paint" && (l.strokes ?? []).some((s) => !s.erase)).length;
+  return usableBoxes(c.layout).length + docPictures(c.layoutDoc).length + painted;
+}
 
 /** Fork: width / height of the image a layout is drawn for (the composer's shape; Auto is square). */
 export function layoutRatio(c: Pick<Composer, "aspect" | "resolution" | "customWidth" | "customHeight">): number {
@@ -211,7 +221,14 @@ export function buildRequest(c: Composer, parentId?: string | null): GenerationR
     parent_id: parentId ?? null,
     // A prompt Prompt+ wrote already is sent as it is, with the user's words kept beside it.
     ...(reviewed ? { enhanced_from: c.enhancedFrom } : c.enhance && !regionsInUse(c) ? { enhance: true, ...(c.enhanceDetail ? { enhance_detail: true } : {}) } : {}),
-    ...(layout ? { layout: usableBoxes(c.layout) } : {}),
+    ...(layout
+      ? {
+          layout: c.layoutDoc?.length ? docBoxes(c.layoutDoc) : usableBoxes(c.layout),
+          ...(docPictures(c.layoutDoc).length ? { layout_pictures: docPictures(c.layoutDoc) } : {}),
+          ...(docPainted(c.layoutDoc) ? { layout_painted: true } : {}),
+          ...(c.layoutDoc?.length ? { layout_doc: docForRequest(c.layoutDoc) } : {}),
+        }
+      : {}),
   };
 }
 
@@ -253,7 +270,8 @@ export function typedWords(c: Composer): string {
  * continues the scene (Prompt+ can write what the new areas show). */
 export function needsPrompt(c: Composer): boolean {
   // Fork: the boxes of a layout, or areas with a text in Paint area, can be the whole description.
-  if (layoutInUse(c) || (maskInUse(c) && usableBoxes(c.mask!.areas).length > 0)) return false;
+  // A painting alone still needs the prompt to say what it is.
+  if ((layoutInUse(c) && (usableBoxes(c.layout).length > 0 || docPictures(c.layoutDoc).length > 0)) || (maskInUse(c) && usableBoxes(c.mask!.areas).length > 0)) return false;
   return !((maskInUse(c) && !c.mask!.marks && c.inpaintAction === "remove") || outpaintInUse(c));
 }
 
@@ -315,8 +333,9 @@ export function composerFromRecord(g: GenerationRecord, base: Composer): Compose
     loras: (g.loras ?? []).map((l) => l.id),
     // Fork: its layout; the sketch it was drawn as is not a reference to keep.
     layout: req?.layout ?? [],
+    layoutDoc: (req?.layout_doc as LayoutLayer[] | undefined) ?? null,
   };
-  if (req?.layout?.length) {
+  if (req?.layout?.length || req?.layout_doc?.length) {
     c.refs = [];
     c.create = false;
     c.mask = null;

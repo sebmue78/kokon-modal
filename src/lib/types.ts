@@ -79,6 +79,14 @@ export interface GenerationRequest {
   layout?: import("./layout").LayoutBox[];
   /** Fork: the drawn layout ("input:<id>"), image 1 for the models that read a sketch. */
   layout_sketch?: string | null;
+  /** Fork: pictures placed on the layout (references after the sketch). */
+  layout_pictures?: import("./layout").LayoutPictureItem[];
+  /** Fork: the sketch has painted strokes. */
+  layout_painted?: boolean;
+  /** Fork: the layout's layers, kept with the image to open it again. */
+  layout_doc?: import("./layout").LayoutLayer[];
+  /** Fork: set by the service once the layout is the job's images (a result's request runs as it is). */
+  layout_prepared?: boolean;
   /** Fork: areas with a text drawn on image 1 in Paint area (inside `mask`). */
   regions?: import("./layout").LayoutBox[];
   /** Inpaint: coloured marks (a transparent image the mask's size) that the prompt names by colour. */
@@ -290,7 +298,7 @@ export interface StatusResponse {
     upscale?: boolean | null;
   };
   /** Fork: `layout` says how the model in use follows a Layout. */
-  profile: { id: string; display_name: string; source: ProfileSource; model?: string; layout?: import("./layout").LayoutStyle; reference_edits?: boolean };
+  profile: { id: string; display_name: string; source: ProfileSource; model?: string; layout?: import("./layout").LayoutStyle; reference_edits?: boolean; multi_reference?: boolean };
   /** Fork: every model to choose from, and whether all its files are there. */
   profiles?: { id: string; display_name: string; model: string; source: ProfileSource; installed: boolean }[];
   gpu: { name: string; vendor: string; unified: boolean; memory_total_mib: number; memory_used_mib: number; memory_free_mib: number; driver_version: string } | null;

@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { api, urls } from "../lib/api";
 import { usableBoxes } from "../lib/layout";
 import { modelLabel } from "../lib/models";
-import { activeLoras, activeOverrides, aspectLabel, buildRequest, canPreview, composing, editing, expansionPixels, formatDuration, hasOutpaint, imageName, lorasFor, MAX_LORAS, moveRef, needsPrompt, parseRatio, QWEN_MODEL, toggleModelLora, typedWords, wantsPromptReview, withActionVerb, type Ref } from "../lib/logic";
+import { activeLoras, activeOverrides, aspectLabel, buildRequest, canPreview, composing, layoutCount, editing, expansionPixels, formatDuration, hasOutpaint, imageName, lorasFor, MAX_LORAS, moveRef, needsPrompt, parseRatio, QWEN_MODEL, toggleModelLora, typedWords, wantsPromptReview, withActionVerb, type Ref } from "../lib/logic";
 import { native } from "../lib/native";
 import { haptic } from "../lib/haptics";
 import { inBrowser, useNarrow } from "../lib/platform";
@@ -352,9 +352,9 @@ const weightLabel = (w: number) => `${Math.round(w * 100)} %`;
  * one LoRA a click turns it on or off; with more, a list with one switch each. */
 /** Fork: Layout: boxes on a canvas that say where things go in a new image. */
 function LayoutPill() {
-  const layout = useStore((s) => s.composer.layout);
+  const c = useStore((s) => s.composer);
   const style = useStore((s) => s.status?.profile.layout);
-  const n = usableBoxes(layout).length;
+  const n = layoutCount(c);
   if (style === "none" && !n) return null;
   return (
     <span className="tool-group pill-group">
@@ -367,7 +367,7 @@ function LayoutPill() {
         <span className="lbl">{n ? `Layout · ${n}` : "Layout"}</span>
       </button>
       {n > 0 && (
-        <button className="tool-x" title="Remove the layout" onClick={() => updateComposer({ layout: [] })}>
+        <button className="tool-x" title="Remove the layout" onClick={() => updateComposer({ layout: [], layoutDoc: null })}>
           <X size={13} />
         </button>
       )}

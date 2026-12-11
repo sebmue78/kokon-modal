@@ -167,6 +167,11 @@ pub fn clean_boxes(boxes: &[LayoutBox]) -> Vec<LayoutBox> {
 /// Fork: also a layout without areas, only painted (the sketch) or with pictures; the pictures
 /// become reference images after the sketch, for models that take references (`refs`).
 pub fn prepare_request(request: &mut GenerationRequest, style: LayoutStyle, refs: bool) -> AppResult<()> {
+    if request.layout_prepared {
+        // Again, from a result made with a layout: its images are the sketch and the pictures already.
+        request.layout_sketch = None;
+        return Ok(());
+    }
     request.layout = clean_boxes(&request.layout);
     request.layout_pictures = clean_pictures(&request.layout_pictures);
     let sketch = request.layout_sketch.take().filter(|s| !s.trim().is_empty());
@@ -198,6 +203,7 @@ pub fn prepare_request(request: &mut GenerationRequest, style: LayoutStyle, refs
         }
         _ => request.mode = Mode::Generate,
     }
+    request.layout_prepared = true;
     Ok(())
 }
 
@@ -598,6 +604,10 @@ mod tests {
         // A model without references can't place them.
         let mut k = GenerationRequest { prompt: "a park".into(), layout_pictures: vec![pic("input:cat", "")], ..Default::default() };
         assert!(prepare_request(&mut k, LayoutStyle::Words, false).unwrap_err().message.contains("pictures"));
+        // A prepared request (Again on the result) runs as it is.
+        let mut again = r.clone();
+        prepare_request(&mut again, LayoutStyle::Sketch, true).unwrap();
+        assert_eq!(again, r);
         // Paint only: a layout for the sketch models, nothing for the others.
         let painted = GenerationRequest { prompt: "a meadow".into(), layout_sketch: Some("input:s".into()), layout_painted: true, ..Default::default() };
         let mut s = painted.clone();

@@ -19,6 +19,10 @@ export type Point = [number, number];
 export type LayoutStyle = "sketch" | "native" | "words" | "none";
 
 export const MAX_BOXES = 12;
+/** Fork: the most pictures a layout places (the service's `MAX_PICTURES`). */
+export const MAX_PICTURES = 3;
+/** Fork: the most layers in a layout. */
+export const MAX_LAYERS = 12;
 /** The most areas in Paint area (the service's `MAX_REGIONS`: each has its own guide color). */
 export const MAX_REGIONS_UI = 8;
 /** The smallest box, as a fraction of the image side. */
@@ -170,10 +174,17 @@ export function wrapText(text: string, maxWidth: number, measure: (s: string) =>
 /** Draws the sketch: a plain background with each box outlined in its color, its number and
  * its text. The model is told to use it as a plan only. */
 export function drawSketch(ctx: CanvasRenderingContext2D, width: number, height: number, boxes: LayoutBox[]) {
-  ctx.fillStyle = "#f2f2f2";
+  ctx.fillStyle = SKETCH_BACKGROUND;
   ctx.fillRect(0, 0, width, height);
+  boxes.forEach((b, i) => drawBox(ctx, width, height, b, i));
+}
+
+export const SKETCH_BACKGROUND = "#f2f2f2";
+
+/** One numbered area of the sketch (number `i + 1`, color by `i`). */
+function drawBox(ctx: CanvasRenderingContext2D, width: number, height: number, b: LayoutBox, i: number) {
   const unit = Math.max(width, height) / 1024;
-  boxes.forEach((b, i) => {
+  {
     const color = BOX_COLORS[i % BOX_COLORS.length];
     const x = b.x * width;
     const y = b.y * height;
@@ -218,7 +229,7 @@ export function drawSketch(ctx: CanvasRenderingContext2D, width: number, height:
       ctx.fillStyle = "#111";
       shown.forEach((l, k) => ctx.fillText(l, tx, ty + k * size * 1.2, w - 2 * pad));
     } else shown.forEach((l, k) => ctx.fillText(l, x + pad, y + pad + k * size * 1.2, w - 2 * pad));
-  });
+  }
 }
 
 /** The sketch as a PNG. */
@@ -230,6 +241,173 @@ export async function sketchPng(ratio: number, boxes: LayoutBox[]): Promise<Blob
   const ctx = canvas.getContext("2d");
   if (!ctx) throw new Error("Can't draw the layout sketch.");
   drawSketch(ctx, width, height, boxes);
+  return await new Promise<Blob>((resolve, reject) => canvas.toBlob((b) => (b ? resolve(b) : reject(new Error("Can't draw the layout sketch."))), "image/png"));
+}
+
+// ---------------------------------------------------------------------------------------
+// Fork: layers of a layout. Bottom first; each is areas (boxes with texts), paint (brush strokes)
+// or a picture (a photo or cut-out placed on the canvas). The service gets the areas of the
+// visible layers (`layout`), the pictures (`layout_pictures`) and, for the models that read it,
+// all visible layers drawn as the sketch.
+// ---------------------------------------------------------------------------------------
+
+export interface LayoutStroke {
+  color: string;
+  /** Brush diameter, a fraction of the canvas' long side. */
+  size: number;
+  points: Point[];
+  /** Rubs out the strokes under it (in its layer). */
+  erase?: boolean;
+}
+
+export interface LayoutPictureItem {
+  source: string;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  /** What it shows, optional ("my dog"). */
+  text: string;
+}
+
+export type LayerKind = "areas" | "paint" | "picture";
+
+export interface LayoutLayer {
+  id: string;
+  name: string;
+  kind: LayerKind;
+  visible: boolean;
+  locked: boolean;
+  boxes?: LayoutBox[];
+  strokes?: LayoutStroke[];
+  picture?: LayoutPictureItem;
+}
+
+let layerSeq = 0;
+export const newLayerId = (): string => `l${Date.now().toString(36)}${(layerSeq++).toString(36)}`;
+
+export function newLayer(kind: LayerKind, name: string, extra: Partial<LayoutLayer> = {}): LayoutLayer {
+  return { id: newLayerId(), name, kind, visible: true, locked: false, ...(kind === "areas" ? { boxes: [] } : kind === "paint" ? { strokes: [] } : {}), ...extra };
+}
+
+/** The layers of a composer's layout: its document, or one areas layer with its boxes (older layouts). */
+export function layoutLayers(doc: LayoutLayer[] | null | undefined, boxes: LayoutBox[] | undefined): LayoutLayer[] {
+  if (doc?.length) return doc;
+  return [{ ...newLayer("areas", "Areas"), boxes: boxes ?? [] }];
+}
+
+const shown = (doc: LayoutLayer[] | null | undefined, kind: LayerKind) => (doc ?? []).filter((l) => l.visible && l.kind === kind);
+
+/** The areas the service gets: of the visible layers, bottom first. */
+export function docBoxes(doc: LayoutLayer[] | null | undefined): LayoutBox[] {
+  return usableBoxes(shown(doc, "areas").flatMap((l) => l.boxes ?? []));
+}
+
+/** The pictures the service gets: visible, bottom first, at most `MAX_PICTURES`. */
+export function docPictures(doc: LayoutLayer[] | null | undefined): LayoutPictureItem[] {
+  const r = (v: number) => Math.round(v * 10000) / 10000;
+  return shown(doc, "picture")
+    .map((l) => l.picture)
+    .filter((p): p is LayoutPictureItem => !!p?.source)
+    .slice(0, MAX_PICTURES)
+    .map((p) => ({ source: p.source, x: r(p.x), y: r(p.y), w: r(p.w), h: r(p.h), text: p.text.trim() }));
+}
+
+/** Whether a visible layer has paint on it. */
+export const docPainted = (doc: LayoutLayer[] | null | undefined): boolean => shown(doc, "paint").some((l) => (l.strokes ?? []).some((s) => !s.erase));
+
+/** The doc as kept with the request: the parts that matter, rounded. */
+export function docForRequest(doc: LayoutLayer[] | null | undefined): LayoutLayer[] | undefined {
+  if (!doc?.length) return undefined;
+  const r = (v: number) => Math.round(v * 10000) / 10000;
+  return doc.map((l) => ({ ...l, strokes: l.strokes?.map((s) => ({ ...s, size: r(s.size), points: s.points.map(([x, y]) => [r(x), r(y)] as Point) })) }));
+}
+
+/** Draws one paint layer's strokes (with its eraser strokes) onto `ctx`. */
+export function drawStrokes(ctx: CanvasRenderingContext2D, width: number, height: number, strokes: LayoutStroke[]) {
+  const long = Math.max(width, height);
+  ctx.save();
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
+  for (const s of strokes) {
+    if (!s.points.length) continue;
+    ctx.globalCompositeOperation = s.erase ? "destination-out" : "source-over";
+    ctx.strokeStyle = s.color;
+    ctx.fillStyle = s.color;
+    const d = Math.max(1, s.size * long);
+    if (s.points.length === 1) {
+      ctx.beginPath();
+      ctx.arc(s.points[0][0] * width, s.points[0][1] * height, d / 2, 0, Math.PI * 2);
+      ctx.fill();
+      continue;
+    }
+    ctx.lineWidth = d;
+    ctx.beginPath();
+    s.points.forEach(([x, y], k) => (k ? ctx.lineTo(x * width, y * height) : ctx.moveTo(x * width, y * height)));
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+/** Draws the layout's visible layers as the sketch, bottom first: pictures as they are, paint,
+ * and the numbered areas (numbered as `docBoxes` sends them; pictures after them, as the service
+ * names them). `images` holds the loaded pictures by source. */
+export function drawLayoutDoc(ctx: CanvasRenderingContext2D, width: number, height: number, doc: LayoutLayer[], images: Map<string, CanvasImageSource>) {
+  ctx.fillStyle = SKETCH_BACKGROUND;
+  ctx.fillRect(0, 0, width, height);
+  const boxes = docBoxes(doc);
+  const pictures = docPictures(doc);
+  let n = 0;
+  for (const l of doc) {
+    if (!l.visible) continue;
+    if (l.kind === "picture" && l.picture) {
+      const img = images.get(l.picture.source);
+      const p = l.picture;
+      if (img) ctx.drawImage(img, p.x * width, p.y * height, p.w * width, p.h * height);
+      const k = pictures.findIndex((q) => q.source === p.source && Math.abs(q.x - p.x) < 1e-3 && Math.abs(q.y - p.y) < 1e-3);
+      if (k >= 0) pictureTag(ctx, width, height, p, boxes.length + k + 1);
+    } else if (l.kind === "paint" && l.strokes?.length) {
+      const c = document.createElement("canvas");
+      c.width = width;
+      c.height = height;
+      const pc = c.getContext("2d");
+      if (pc) {
+        drawStrokes(pc, width, height, l.strokes);
+        ctx.drawImage(c, 0, 0);
+      }
+    } else if (l.kind === "areas") {
+      for (const b of usableBoxes(l.boxes)) drawBox(ctx, width, height, b, n++);
+    }
+  }
+}
+
+/** A picture's number and text in the sketch, on a light tag at its top left. */
+function pictureTag(ctx: CanvasRenderingContext2D, width: number, height: number, p: LayoutPictureItem, num: number) {
+  const unit = Math.max(width, height) / 1024;
+  const size = 22 * unit;
+  const label = p.text.trim() ? `${num}. ${p.text.trim()}` : `${num}`;
+  ctx.font = `600 ${size}px sans-serif`;
+  ctx.textBaseline = "top";
+  const tw = Math.min(ctx.measureText(label).width, Math.max(40 * unit, p.w * width - 12 * unit));
+  const x = Math.max(0, p.x * width) + 6 * unit;
+  const y = Math.max(0, p.y * height) + 6 * unit;
+  ctx.fillStyle = "rgba(255,255,255,0.85)";
+  ctx.fillRect(x - 4 * unit, y - 4 * unit, tw + 8 * unit, size * 1.2 + 6 * unit);
+  ctx.fillStyle = "#111";
+  ctx.fillText(label, x, y, tw);
+}
+
+/** The layout's sketch as a PNG; `load` gives a picture's image by its source. */
+export async function layoutSketchPng(ratio: number, doc: LayoutLayer[], load: (source: string) => Promise<CanvasImageSource>): Promise<Blob> {
+  const { width, height } = sketchSize(ratio);
+  const images = new Map<string, CanvasImageSource>();
+  for (const p of docPictures(doc)) if (!images.has(p.source)) images.set(p.source, await load(p.source));
+  const canvas = document.createElement("canvas");
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) throw new Error("Can't draw the layout sketch.");
+  drawLayoutDoc(ctx, width, height, doc, images);
   return await new Promise<Blob>((resolve, reject) => canvas.toBlob((b) => (b ? resolve(b) : reject(new Error("Can't draw the layout sketch."))), "image/png"));
 }
 

@@ -317,6 +317,10 @@ pub struct GenerationRequest {
     /// that see the sketch).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub layout_painted: bool,
+    /// Fork: the layout was turned into the job already (`layout::prepare_request`): a request taken
+    /// from a result (Again, a preview's full size) runs as it is.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub layout_prepared: bool,
     /// Fork: the app's own layout document (layers, strokes, pictures), kept with the image so the
     /// layout can be opened again; the service doesn't read it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
