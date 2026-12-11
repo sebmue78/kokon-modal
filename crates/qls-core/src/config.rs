@@ -458,8 +458,10 @@ impl RecommendedSettings {
     /// the photo and further images as references in the image model (not seen by the text encoder).
     /// Measured on an RTX 3090 (Windows 11, CUDA, 2026-12-10): a 1152×832 edit and a 1024² poster in about
     /// 25 s each with the Q4_K_M file, text spelled right. The larger tiers are not measured yet.
+    /// A Layout reaches it as the sketch (reference image 1, like Qwen-Image 2.1): it takes references
+    /// in the image model; not compared with the words on a test set yet.
     pub fn ideogram46() -> Self {
-        Self { steps: 12, layout: crate::layout::LayoutStyle::Words, ..Self::flux3_klein() }
+        Self { steps: 12, layout: crate::layout::LayoutStyle::Sketch, ..Self::flux3_klein() }
     }
 
     /// Fibo 2.0 Dev (sd.cpp's docs/fibo2.md and its server recipe fibo2-dev): 20 steps at CFG 5,

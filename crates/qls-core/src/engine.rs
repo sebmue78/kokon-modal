@@ -944,7 +944,8 @@ impl Engine {
             request.seed = None;
         }
         // Fork: a layout makes a new image, from the sketch for the models that read it.
-        crate::layout::prepare_request(&mut request, self.config().profile().recommended_settings.layout)?;
+        let profile = self.config().profile().clone();
+        crate::layout::prepare_request(&mut request, profile.recommended_settings.layout, profile.capabilities.multi_reference)?;
         crate::layout::prepare_regions(&mut request)?;
         let id = format!("job_{}", &uuid::Uuid::new_v4().simple().to_string()[..12]);
         let view = JobView {
@@ -1624,7 +1625,9 @@ impl Engine {
             // Fork: the boxes of a layout follow the scene, in the model's form.
             let layout_style = profile.recommended_settings.layout;
             let sketch = crate::layout::uses_sketch(&request, layout_style);
-            let prompt = crate::layout::prompt(layout_style, &request.prompt, &request.layout, sketch);
+            // Fork: the drawn areas and the pictures' areas.
+            let areas = crate::layout::all_areas(&request, sketch);
+            let prompt = crate::layout::prompt(layout_style, &request.prompt, &areas, sketch);
             let mask_img: Option<GrayImage> = mask.clone();
             // A prompt Prompt+ wrote and the user kept (reviewed in the box) is a whole instruction.
             let written = request.enhanced_from.is_some();
@@ -1667,7 +1670,7 @@ impl Engine {
                 }
             };
             if request.enhance && enhancer::applies_to(plan.mode, plan.marks) {
-                if !request.layout.is_empty() {
+                if !areas.is_empty() || sketch {
                     // Fork: with a layout, Prompt+ writes the scene as a new image from text (the sketch
                     // is a plan, not a reference), and the boxes are added to its text.
                     enhanced = self.enhance_prompt(id, &client, &caps, &cfg, ResolvedMode::Generate, &request.prompt, &[], seed, None, request.enhance_detail).await?;
@@ -1676,10 +1679,10 @@ impl Engine {
                         let laid = match serde_json::from_str::<serde_json::Value>(text) {
                             Ok(serde_json::Value::Object(mut m)) if m.get("short_description").is_some_and(|v| v.is_string()) => {
                                 let summary = m["short_description"].as_str().unwrap_or_default().to_string();
-                                m.insert("short_description".into(), crate::layout::prompt(layout_style, &summary, &request.layout, sketch).into());
+                                m.insert("short_description".into(), crate::layout::prompt(layout_style, &summary, &areas, sketch).into());
                                 serde_json::Value::Object(m).to_string()
                             }
-                            _ => crate::layout::prompt(layout_style, text, &request.layout, sketch),
+                            _ => crate::layout::prompt(layout_style, text, &areas, sketch),
                         };
                         sd_req.prompt = as_model(&request.prompt, &laid);
                     }

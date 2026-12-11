@@ -16,6 +16,50 @@ use serde::{Deserialize, Serialize};
 
 /// The most boxes a layout can have (each one is a line of the prompt).
 pub const MAX_BOXES: usize = 12;
+/// Fork: the most pictures a layout can place (each is a reference image of its own; Qwen-Image 2.1
+/// takes the sketch and three more in one go).
+pub const MAX_PICTURES: usize = 3;
+
+/// Fork: a picture placed on a layout (a photo or a cut-out from the gallery): the model gets it as a
+/// reference image to show as it is, at its place. Coordinates as [`LayoutBox`].
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(default)]
+pub struct LayoutPicture {
+    /// "input:<id>" or "gen:<id>".
+    pub source: String,
+    pub x: f32,
+    pub y: f32,
+    pub w: f32,
+    pub h: f32,
+    /// What it shows ("my dog"), optional.
+    pub text: String,
+}
+
+impl LayoutPicture {
+    fn clean(&self) -> Option<LayoutPicture> {
+        let source = self.source.trim().to_string();
+        if !(source.starts_with("input:") || source.starts_with("gen:")) {
+            return None;
+        }
+        // Its place on the image: the part of it inside the canvas.
+        let f = |v: f32| if v.is_finite() { v } else { 0.0 };
+        let (x0, y0) = (f(self.x).clamp(0.0, 1.0), f(self.y).clamp(0.0, 1.0));
+        let (x1, y1) = ((f(self.x) + f(self.w)).clamp(0.0, 1.0), (f(self.y) + f(self.h)).clamp(0.0, 1.0));
+        let text = self.text.split_whitespace().collect::<Vec<_>>().join(" ");
+        (x1 - x0 > 0.005 && y1 - y0 > 0.005).then_some(LayoutPicture { source, x: x0, y: y0, w: x1 - x0, h: y1 - y0, text })
+    }
+
+    /// Its area of the layout as a box: "the dog, exactly as in <image2>".
+    fn as_box(&self, image: usize) -> LayoutBox {
+        let what = if self.text.is_empty() { "the subject".to_string() } else { self.text.clone() };
+        LayoutBox { x: self.x, y: self.y, w: self.w, h: self.h, text: format!("{what}, exactly as shown in <image{image}>"), points: Vec::new() }
+    }
+}
+
+/// The pictures worth sending: with a source, on the canvas, at most [`MAX_PICTURES`].
+pub fn clean_pictures(pictures: &[LayoutPicture]) -> Vec<LayoutPicture> {
+    pictures.iter().filter_map(LayoutPicture::clean).take(MAX_PICTURES).collect()
+}
 
 /// How a model is told about a layout.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
@@ -119,10 +163,17 @@ pub fn clean_boxes(boxes: &[LayoutBox]) -> Vec<LayoutBox> {
 /// the sketch for [`LayoutStyle::Sketch`] (`layout_sketch` becomes image 1, mode Compose),
 /// from text alone otherwise. The prompt stays the user's scene; [`prompt`] adds the boxes when
 /// the job runs (after Prompt+).
-pub fn prepare_request(request: &mut GenerationRequest, style: LayoutStyle) -> AppResult<()> {
+///
+/// Fork: also a layout without areas, only painted (the sketch) or with pictures; the pictures
+/// become reference images after the sketch, for models that take references (`refs`).
+pub fn prepare_request(request: &mut GenerationRequest, style: LayoutStyle, refs: bool) -> AppResult<()> {
     request.layout = clean_boxes(&request.layout);
-    let sketch = request.layout_sketch.take();
-    if request.layout.is_empty() {
+    request.layout_pictures = clean_pictures(&request.layout_pictures);
+    let sketch = request.layout_sketch.take().filter(|s| !s.trim().is_empty());
+    // A painting alone counts for the models that see the sketch.
+    let painted = style == LayoutStyle::Sketch && sketch.is_some() && request.layout_painted;
+    if request.layout.is_empty() && request.layout_pictures.is_empty() && !painted {
+        request.layout_pictures.clear();
         return Ok(());
     }
     if style == LayoutStyle::None {
@@ -131,9 +182,18 @@ pub fn prepare_request(request: &mut GenerationRequest, style: LayoutStyle) -> A
     if !request.images.is_empty() || request.mask.is_some() || request.outpaint.is_some() || request.mode == Mode::Upscale {
         return Err(AppError::invalid("A layout makes a new image: remove the images, the painted area or Expand, or remove the layout."));
     }
+    if !request.layout_pictures.is_empty() && !refs {
+        return Err(AppError::invalid("This model can't take pictures in a layout: it makes new images from text alone.")
+            .suggest("Remove the pictures from the layout, or choose Qwen-Image 2.1, FLUX.3, Fibo 2.0 Dev or Ideogram 4.6."));
+    }
+    let pictures = request.layout_pictures.iter().map(|p| p.source.clone());
     match (style, sketch) {
-        (LayoutStyle::Sketch, Some(s)) if !s.trim().is_empty() => {
-            request.images = vec![s];
+        (LayoutStyle::Sketch, Some(s)) => {
+            request.images = std::iter::once(s).chain(pictures).collect();
+            request.mode = Mode::Compose;
+        }
+        _ if !request.layout_pictures.is_empty() => {
+            request.images = pictures.collect();
             request.mode = Mode::Compose;
         }
         _ => request.mode = Mode::Generate,
@@ -141,9 +201,17 @@ pub fn prepare_request(request: &mut GenerationRequest, style: LayoutStyle) -> A
     Ok(())
 }
 
+/// Fork: the areas a layout's prompt names: the drawn ones, then each picture's (numbered as the
+/// reference image it is: after the sketch when there is one).
+pub fn all_areas(request: &GenerationRequest, sketch: bool) -> Vec<LayoutBox> {
+    let first = if sketch { 2 } else { 1 };
+    request.layout.iter().cloned().chain(request.layout_pictures.iter().enumerate().map(|(i, p)| p.as_box(first + i))).collect()
+}
+
 /// Whether a prepared request uses the sketch as image 1.
 pub fn uses_sketch(request: &GenerationRequest, style: LayoutStyle) -> bool {
-    style == LayoutStyle::Sketch && !request.layout.is_empty() && request.mode == Mode::Compose && request.images.len() == 1
+    let laid = !request.layout.is_empty() || !request.layout_pictures.is_empty() || request.layout_painted;
+    style == LayoutStyle::Sketch && laid && request.mode == Mode::Compose && request.images.len() == 1 + request.layout_pictures.len()
 }
 
 /// The prompt of a job with a layout: the scene (the user's words, or Prompt+'s), followed by
@@ -151,6 +219,11 @@ pub fn uses_sketch(request: &GenerationRequest, style: LayoutStyle) -> bool {
 pub fn prompt(style: LayoutStyle, scene: &str, boxes: &[LayoutBox], sketch: bool) -> String {
     let scene = scene.trim().trim_end_matches('.').trim();
     if boxes.is_empty() {
+        // Fork: a painted sketch alone: the scene, drawn as the sketch shows.
+        if sketch && style == LayoutStyle::Sketch {
+            let scene = if scene.is_empty() { String::new() } else { format!("{scene}. ") };
+            return painted_prompt(&scene);
+        }
         return scene.to_string();
     }
     // "A beach. " in front of the boxes, nothing when the boxes are the whole description.
@@ -185,10 +258,19 @@ fn words_prompt(scene: &str, boxes: &[LayoutBox]) -> String {
 
 fn sketch_prompt(scene: &str, boxes: &[LayoutBox]) -> String {
     format!(
-        "{scene}<image1> is only a layout plan: each numbered area marks where something goes, how much space it takes and its rough shape. \
+        "{scene}<image1> is only a layout plan: each numbered area marks where something goes, how much space it takes and its rough shape; \
+         painted strokes show rough shapes and colors. \
          Place each element at the position, size and shape of its area: {}. \
-         Do not draw the outlines, numbers, labels or the plain background of <image1>; make a finished, natural image of the scene.",
+         Do not draw the outlines, numbers, labels, brush strokes or the plain background of <image1>; make a finished, natural image of the scene.",
         placements(boxes, true)
+    )
+}
+
+/// Fork: a sketch with painted strokes only.
+fn painted_prompt(scene: &str) -> String {
+    format!(
+        "{scene}<image1> is only a rough painted sketch of the composition: its strokes show where things go, their rough shapes and colors. \
+         Follow its layout and colors, but do not copy the brush strokes or the plain background; make a finished, natural image of the scene."
     )
 }
 
@@ -474,18 +556,56 @@ mod tests {
     fn requests_become_new_images() {
         let mut r = GenerationRequest { prompt: "a beach".into(), layout: vec![b(0.0, 0.0, 0.3, 0.3, "a seagull")], layout_sketch: Some("input:abc".into()), ..Default::default() };
         let mut s = r.clone();
-        prepare_request(&mut s, LayoutStyle::Sketch).unwrap();
+        prepare_request(&mut s, LayoutStyle::Sketch, true).unwrap();
         assert_eq!((s.mode, s.images.clone(), s.layout_sketch.clone()), (Mode::Compose, vec!["input:abc".to_string()], None));
         assert!(uses_sketch(&s, LayoutStyle::Sketch));
         let mut n = r.clone();
-        prepare_request(&mut n, LayoutStyle::Native).unwrap();
+        prepare_request(&mut n, LayoutStyle::Native, true).unwrap();
         assert!(n.mode == Mode::Generate && n.images.is_empty() && !uses_sketch(&n, LayoutStyle::Native));
-        assert!(prepare_request(&mut r.clone(), LayoutStyle::None).unwrap_err().message.contains("no new images"));
+        assert!(prepare_request(&mut r.clone(), LayoutStyle::None, true).unwrap_err().message.contains("no new images"));
         r.images = vec!["input:photo".into()];
-        assert!(prepare_request(&mut r, LayoutStyle::Words).unwrap_err().message.contains("new image"));
+        assert!(prepare_request(&mut r, LayoutStyle::Words, true).unwrap_err().message.contains("new image"));
         // Boxes without text: no layout, the request as it was.
         let mut e = GenerationRequest { prompt: "a beach".into(), layout: vec![b(0.0, 0.0, 0.3, 0.3, " ")], layout_sketch: Some("input:abc".into()), ..Default::default() };
-        prepare_request(&mut e, LayoutStyle::None).unwrap();
+        prepare_request(&mut e, LayoutStyle::None, true).unwrap();
         assert!(e.layout.is_empty() && e.images.is_empty() && e.layout_sketch.is_none() && e.mode == Mode::Auto);
+    }
+
+    #[test]
+    fn pictures_and_paint_in_a_layout() {
+        let pic = |source: &str, text: &str| LayoutPicture { source: source.into(), x: 0.6, y: 0.5, w: 0.5, h: 0.4, text: text.into() };
+        // A sketch, an area and a picture: the picture is image 2, its area clipped to the canvas.
+        let mut r = GenerationRequest {
+            prompt: "a living room".into(),
+            layout: vec![b(0.0, 0.0, 0.3, 0.3, "a lamp")],
+            layout_pictures: vec![pic("gen:dog", "my dog"), pic("bad", "x")],
+            layout_sketch: Some("input:s".into()),
+            ..Default::default()
+        };
+        prepare_request(&mut r, LayoutStyle::Sketch, true).unwrap();
+        assert_eq!((r.mode, r.images.clone()), (Mode::Compose, vec!["input:s".to_string(), "gen:dog".to_string()]));
+        assert!(uses_sketch(&r, LayoutStyle::Sketch));
+        assert!((r.layout_pictures[0].w - 0.4).abs() < 1e-6);
+        let areas = all_areas(&r, true);
+        assert_eq!(areas[1].text, "my dog, exactly as shown in <image2>");
+        let p = prompt(LayoutStyle::Sketch, &r.prompt, &areas, true);
+        assert!(p.contains("1. a lamp") && p.contains("2. my dog, exactly as shown in <image2>: in the bottom right"), "{p}");
+        // Words: the pictures are the only references, from image 1.
+        let mut w = GenerationRequest { prompt: "a park".into(), layout_pictures: vec![pic("input:cat", "")], ..Default::default() };
+        prepare_request(&mut w, LayoutStyle::Words, true).unwrap();
+        assert_eq!((w.mode, w.images.clone()), (Mode::Compose, vec!["input:cat".to_string()]));
+        assert_eq!(all_areas(&w, false)[0].text, "the subject, exactly as shown in <image1>");
+        // A model without references can't place them.
+        let mut k = GenerationRequest { prompt: "a park".into(), layout_pictures: vec![pic("input:cat", "")], ..Default::default() };
+        assert!(prepare_request(&mut k, LayoutStyle::Words, false).unwrap_err().message.contains("pictures"));
+        // Paint only: a layout for the sketch models, nothing for the others.
+        let painted = GenerationRequest { prompt: "a meadow".into(), layout_sketch: Some("input:s".into()), layout_painted: true, ..Default::default() };
+        let mut s = painted.clone();
+        prepare_request(&mut s, LayoutStyle::Sketch, true).unwrap();
+        assert!(s.mode == Mode::Compose && uses_sketch(&s, LayoutStyle::Sketch));
+        assert!(prompt(LayoutStyle::Sketch, "a meadow", &[], true).contains("rough painted sketch"));
+        let mut n = painted.clone();
+        prepare_request(&mut n, LayoutStyle::Words, true).unwrap();
+        assert!(n.mode == Mode::Auto && n.images.is_empty());
     }
 }

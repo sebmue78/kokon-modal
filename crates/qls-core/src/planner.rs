@@ -310,6 +310,17 @@ pub struct GenerationRequest {
     /// (`LayoutStyle::Sketch`); unused by the others. Consumed by `layout::prepare_request`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub layout_sketch: Option<String>,
+    /// Fork: pictures placed on the layout (reference images after the sketch), `layout::LayoutPicture`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub layout_pictures: Vec<crate::layout::LayoutPicture>,
+    /// Fork: the layout's sketch has painted strokes (a layout even without areas, for the models
+    /// that see the sketch).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub layout_painted: bool,
+    /// Fork: the app's own layout document (layers, strokes, pictures), kept with the image so the
+    /// layout can be opened again; the service doesn't read it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub layout_doc: Option<serde_json::Value>,
     /// Fork: areas drawn on image 1 in Paint area, each with what goes there (fractions of image
     /// 1). They are inside `mask`, which also holds any brushed rest (changed by `prompt`).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -1612,6 +1623,19 @@ mod tests {
         // Not for painted areas, expansions or upscales.
         let i = GenerationRequest { mode: Mode::Upscale, images: vec!["input:a".into()], preview: true, ..req("") };
         assert!(plan(&i, &inputs(&[(800, 600)]), &rec()).is_err());
+    }
+
+    #[test]
+    fn a_layout_with_a_picture_keeps_the_chosen_shape() {
+        // The sketch (16:9) and a square picture: the new image is 16:9 as chosen.
+        let r = GenerationRequest { mode: Mode::Compose, images: vec!["input:s".into(), "gen:p".into()], aspect_ratio: Some("16:9".into()), ..req("a room") };
+        let p = plan(&r, &inputs(&[(1024, 576), (800, 800)]), &rec()).unwrap();
+        let k = p.output.width as f64 / p.output.height as f64;
+        assert!((k - 16.0 / 9.0).abs() < 0.05, "{:?}", p.output);
+        // Words: the picture alone, still the chosen shape.
+        let r = GenerationRequest { mode: Mode::Compose, images: vec!["gen:p".into()], aspect_ratio: Some("16:9".into()), ..req("a room") };
+        let p = plan(&r, &inputs(&[(800, 800)]), &rec()).unwrap();
+        assert!((p.output.width as f64 / p.output.height as f64 - 16.0 / 9.0).abs() < 0.05, "{:?}", p.output);
     }
 
     #[test]
