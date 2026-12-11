@@ -87,6 +87,10 @@ export interface GenerationRequest {
   layout_doc?: import("./layout").LayoutLayer[];
   /** Fork: set by the service once the layout is the job's images (a result's request runs as it is). */
   layout_prepared?: boolean;
+  /** Fork: "Follow the layout closely": the layout as plain areas, where the steps start. */
+  layout_guide_image?: string;
+  /** Fork: share of the steps drawn again from the guide. */
+  layout_guide?: number;
   /** Fork: areas with a text drawn on image 1 in Paint area (inside `mask`). */
   regions?: import("./layout").LayoutBox[];
   /** Inpaint: coloured marks (a transparent image the mask's size) that the prompt names by colour. */

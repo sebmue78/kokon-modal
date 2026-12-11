@@ -797,6 +797,11 @@ pre.diag { font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; font
 .brush-size { display: flex; align-items: center; gap: 6px; }
 .brush-size .dot { display: inline-block; border-radius: 50%; background: var(--text); max-width: 28px; max-height: 28px; }
 .brush-size input { width: 110px; }
+.layout-guide { display: flex; align-items: center; gap: 10px; }
+.layout-guide .switch-row { display: flex; align-items: center; gap: 6px; cursor: pointer; }
+.guide-slider { display: flex; align-items: center; gap: 6px; font-size: 12px; }
+.guide-slider input { width: 120px; }
+.guide-value { font-variant-numeric: tabular-nums; min-width: 32px; color: var(--text-2); }
 .picture-text { display: flex; align-items: center; gap: 8px; color: var(--text-2); }
 .picture-text input { width: 220px; font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--border); border-radius: 8px; padding: 5px 8px; }
 @media (max-width: 760px) { .layout-body { flex-direction: column; } .layout-layers { width: auto; max-height: 34vh; border-left: 0; border-top: 1px solid var(--border); } }

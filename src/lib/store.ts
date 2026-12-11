@@ -9,7 +9,7 @@ import { inBrowser, isNarrow } from "./platform";
 import { useSyncExternalStore } from "react";
 import { markFresh } from "../components/Cocoon";
 import { api, ApiError, setPrivateInputs, subscribe, urls } from "./api";
-import { layoutLayers, layoutSketchPng } from "./layout";
+import { GUIDE_STRENGTH, layoutGuidePng, layoutLayers, layoutSketchPng } from "./layout";
 import { activeLoras, canPreview, layoutInUse, layoutRatio, lorasFor, buildRequest, composing, emptyComposer, goneVersions, isGenericName, macEngineDefaultDue, needsPrompt, newKey, pageOutdated, persistentAdvanced, refFromGen, refFromInput, reviewRequest, stageFitsPreview, starPromptDue, timelineLinks, typedWords, undoTarget, versionLabels, wantsPromptReview, type CompareMode, type Composer, type Ref } from "./logic";
 import type { TipTask } from "./modelTips";
 import { keepLabsIn, labsChanged, labSources, loadLab, type LabStore } from "./layerDoc";
@@ -1360,6 +1360,19 @@ export async function submitComposer(opts?: { preview?: boolean }) {
       const doc = layoutLayers(s.composer.layoutDoc, s.composer.layout);
       const blob = await layoutSketchPng(layoutRatio(s.composer), doc, (source) => loadPicture(urls.source(source)));
       req.layout_sketch = `input:${(await api.upload(blob, "layout.png")).id}`;
+    } catch (e) {
+      toastError(e);
+      return;
+    }
+  }
+  // Fork: "Follow the layout closely": the steps start from the layout as plain areas.
+  const guide = s.composer.layoutGuide === undefined ? GUIDE_STRENGTH : s.composer.layoutGuide;
+  if (layoutInUse(s.composer) && guide != null && (s.status?.profile.layout ?? "sketch") !== "none") {
+    try {
+      const doc = layoutLayers(s.composer.layoutDoc, s.composer.layout);
+      const blob = await layoutGuidePng(layoutRatio(s.composer), doc, (source) => loadPicture(urls.source(source)));
+      req.layout_guide_image = `input:${(await api.upload(blob, "layout-guide.png")).id}`;
+      req.layout_guide = guide;
     } catch (e) {
       toastError(e);
       return;

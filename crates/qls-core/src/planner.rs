@@ -321,6 +321,14 @@ pub struct GenerationRequest {
     /// from a result (Again, a preview's full size) runs as it is.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub layout_prepared: bool,
+    /// Fork: "Follow the layout closely": the layout as plain color areas ("input:<id>"), the
+    /// picture the steps start from, so places and sizes are set from the first step.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub layout_guide_image: Option<String>,
+    /// Fork: share of the steps drawn again from the guide (`layout::GUIDE_STRENGTH` by default);
+    /// set once the guide is the job's last image (`layout::prepare_request`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub layout_guide: Option<f32>,
     /// Fork: the app's own layout document (layers, strokes, pictures), kept with the image so the
     /// layout can be opened again; the service doesn't read it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -441,6 +449,10 @@ pub struct Plan {
     /// Decode tile (width, height in pixels) sent with the job; None = the server's own.
     #[serde(default)]
     pub vae_tile: Option<(u32, u32)>,
+    /// Fork: the image the steps start from in a combine (a layout's guide, `GenerationRequest::layout_guide`);
+    /// it is not a reference.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub start_image: Option<usize>,
     /// The model edits from reference images ([`RecommendedSettings::reference_edits`]);
     /// without it inpaint and outpaint are plain masked inpainting. True in older records.
     #[serde(default = "yes")]
@@ -1139,6 +1151,7 @@ pub fn plan(req: &GenerationRequest, inputs: &PlanInputs, rec: &RecommendedSetti
     let mut outpaint = None;
     let mut inpaint_region = None;
     let mut strength = None;
+    let mut start_image = None;
     let mut output: Size;
     let mut working: WorkingCanvas;
 
@@ -1146,7 +1159,10 @@ pub fn plan(req: &GenerationRequest, inputs: &PlanInputs, rec: &RecommendedSetti
         ResolvedMode::Generate | ResolvedMode::Compose => {
             // A new image: sized from the chosen size, ratio or prompt, never from the
             // references, which share the token budget with it (as in edits).
-            let refs: &[Size] = if mode == ResolvedMode::Compose { &inputs.image_sizes } else { &[] };
+            // Fork: a layout's guide (the last image) is where the steps start, not a reference.
+            let guide = req.layout_guide.filter(|_| mode == ResolvedMode::Compose && !inputs.image_sizes.is_empty());
+            let all: &[Size] = if mode == ResolvedMode::Compose { &inputs.image_sizes } else { &[] };
+            let refs: &[Size] = if guide.is_some() { &all[..all.len() - 1] } else { all };
             let mut cap = |wanted: u64, notes: &mut Vec<String>| {
                 if refs.is_empty() {
                     return cap_for_refs(wanted, 0.0, notes);
@@ -1225,6 +1241,10 @@ pub fn plan(req: &GenerationRequest, inputs: &PlanInputs, rec: &RecommendedSetti
             let ref_area = ref_cap.min(working.canvas.area());
             for (i, s) in refs.iter().enumerate() {
                 references.push(RefPlan { index: i, source: *s, canvas: ref_canvas(*s, ref_area, rec) });
+            }
+            if let Some(g) = guide {
+                start_image = Some(all.len() - 1);
+                strength = Some(g.clamp(0.3, 1.0));
             }
         }
         ResolvedMode::Edit | ResolvedMode::MultiReference => {
@@ -1391,7 +1411,7 @@ pub fn plan(req: &GenerationRequest, inputs: &PlanInputs, rec: &RecommendedSetti
     }
     // Fork: a preview renders the same picture small and keeps it small.
     if req.preview {
-        if req.vary.is_some() || !matches!(mode, ResolvedMode::Generate | ResolvedMode::Compose | ResolvedMode::Edit | ResolvedMode::MultiReference) {
+        if (req.vary.is_some() && !req.layout_prepared) || !matches!(mode, ResolvedMode::Generate | ResolvedMode::Compose | ResolvedMode::Edit | ResolvedMode::MultiReference) {
             return Err(AppError::invalid("A preview is made of new images, edits and combines."));
         }
         let c = working.content;
@@ -1497,6 +1517,7 @@ pub fn plan(req: &GenerationRequest, inputs: &PlanInputs, rec: &RecommendedSetti
         qwen_prompts: rec.qwen_prompts,
         underscore_image_tags: rec.underscore_image_tags,
         vae_tile,
+        start_image,
         reference_detail: matches!(mode, ResolvedMode::Edit | ResolvedMode::MultiReference | ResolvedMode::Compose | ResolvedMode::Inpaint).then(|| adv.reference_detail.unwrap_or_default()),
     })
 }
@@ -1627,6 +1648,19 @@ mod tests {
         // Not for painted areas, expansions or upscales.
         let i = GenerationRequest { mode: Mode::Upscale, images: vec!["input:a".into()], preview: true, ..req("") };
         assert!(plan(&i, &inputs(&[(800, 600)]), &rec()).is_err());
+    }
+
+    #[test]
+    fn a_layout_guide_is_where_the_steps_start_not_a_reference() {
+        let r = GenerationRequest { mode: Mode::Compose, images: vec!["input:s".into(), "gen:p".into(), "input:g".into()], layout_guide: Some(0.85), aspect_ratio: Some("16:9".into()), layout_prepared: true, ..req("a room") };
+        let p = plan(&r, &inputs(&[(1024, 576), (800, 800), (1024, 576)]), &rec()).unwrap();
+        assert_eq!((p.references.len(), p.start_image, p.strength), (2, Some(2), Some(0.85)));
+        let img = |w, h| crate::imaging::LoadedImage { pixels: image::RgbaImage::new(w, h), format: "png", exif_orientation: 1, icc_profile: None, has_transparency: false, text: vec![] };
+        let j = crate::pipeline::prepare(&p, &r.prompt, 1, &[img(1024, 576), img(800, 800), img(1024, 576)], None, &crate::pipeline::BackendOptions::default()).unwrap();
+        assert_eq!((j.request.ref_images.len(), j.request.init_image.is_some(), j.request.strength), (2, true, Some(0.85)));
+        // A preview of it stays possible.
+        let pv = GenerationRequest { preview: true, ..r };
+        assert!(plan(&pv, &inputs(&[(1024, 576), (800, 800), (1024, 576)]), &rec()).unwrap().output.area() <= PREVIEW_AREA * 11 / 10);
     }
 
     #[test]

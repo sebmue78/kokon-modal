@@ -190,8 +190,9 @@ function drawBox(ctx: CanvasRenderingContext2D, width: number, height: number, b
     const y = b.y * height;
     const w = b.w * width;
     const h = b.h * height;
-    ctx.fillStyle = `${color}26`;
-    ctx.lineWidth = 4 * unit;
+    // Fork: a clearer fill (30 %) and outline, so the areas read as areas.
+    ctx.fillStyle = `${color}4d`;
+    ctx.lineWidth = 6 * unit;
     ctx.strokeStyle = color;
     if (b.points && b.points.length >= 3) {
       ctx.beginPath();
@@ -396,6 +397,69 @@ function pictureTag(ctx: CanvasRenderingContext2D, width: number, height: number
   ctx.fillStyle = "#111";
   ctx.fillText(label, x, y, tw);
 }
+
+/** Fork: "Follow the layout closely": the share of the steps drawn again from the guide (the service's
+ * `GUIDE_STRENGTH`), and the guide's plain background. */
+export const GUIDE_STRENGTH = 0.85;
+const GUIDE_BACKGROUND = "#8c8c8c";
+
+/** Fork: the guide the steps start from: the layout as plain areas, without outlines, numbers or
+ * text: each area filled with its color softened towards grey (so it sets place and size more than
+ * color), painted strokes and pictures as they are, bottom first. */
+export function drawLayoutGuide(ctx: CanvasRenderingContext2D, width: number, height: number, doc: LayoutLayer[], images: Map<string, CanvasImageSource>) {
+  ctx.fillStyle = GUIDE_BACKGROUND;
+  ctx.fillRect(0, 0, width, height);
+  let n = 0;
+  for (const l of doc) {
+    if (!l.visible) continue;
+    if (l.kind === "picture" && l.picture) {
+      const img = images.get(l.picture.source);
+      const p = l.picture;
+      if (img) ctx.drawImage(img, p.x * width, p.y * height, p.w * width, p.h * height);
+    } else if (l.kind === "paint" && l.strokes?.length) {
+      const c = document.createElement("canvas");
+      c.width = width;
+      c.height = height;
+      const pc = c.getContext("2d");
+      if (pc) {
+        drawStrokes(pc, width, height, l.strokes);
+        ctx.drawImage(c, 0, 0);
+      }
+    } else if (l.kind === "areas") {
+      for (const b of usableBoxes(l.boxes)) {
+        const color = BOX_COLORS[n++ % BOX_COLORS.length];
+        const shape = () => {
+          ctx.beginPath();
+          if (b.points && b.points.length >= 3) {
+            b.points.forEach(([px, py], k) => (k ? ctx.lineTo(px * width, py * height) : ctx.moveTo(px * width, py * height)));
+            ctx.closePath();
+          } else ctx.rect(b.x * width, b.y * height, b.w * width, b.h * height);
+        };
+        shape();
+        ctx.fillStyle = color;
+        ctx.globalAlpha = 0.5;
+        ctx.fill();
+        ctx.globalAlpha = 1;
+      }
+    }
+  }
+}
+
+async function drawPng(ratio: number, doc: LayoutLayer[], load: (source: string) => Promise<CanvasImageSource>, draw: typeof drawLayoutDoc): Promise<Blob> {
+  const { width, height } = sketchSize(ratio);
+  const images = new Map<string, CanvasImageSource>();
+  for (const p of docPictures(doc)) if (!images.has(p.source)) images.set(p.source, await load(p.source));
+  const canvas = document.createElement("canvas");
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) throw new Error("Can't draw the layout.");
+  draw(ctx, width, height, doc, images);
+  return await new Promise<Blob>((resolve, reject) => canvas.toBlob((b) => (b ? resolve(b) : reject(new Error("Can't draw the layout."))), "image/png"));
+}
+
+/** Fork: the guide as a PNG. */
+export const layoutGuidePng = (ratio: number, doc: LayoutLayer[], load: (source: string) => Promise<CanvasImageSource>) => drawPng(ratio, doc, load, drawLayoutGuide);
 
 /** The layout's sketch as a PNG; `load` gives a picture's image by its source. */
 export async function layoutSketchPng(ratio: number, doc: LayoutLayer[], load: (source: string) => Promise<CanvasImageSource>): Promise<Blob> {

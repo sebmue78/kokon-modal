@@ -1,6 +1,6 @@
 // Pure UI logic (unit-tested in logic.test.ts).
 
-import { docBoxes, docForRequest, docPainted, docPictures, usableBoxes, type LayoutBox, type LayoutLayer } from "./layout";
+import { GUIDE_STRENGTH, docBoxes, docForRequest, docPainted, docPictures, usableBoxes, type LayoutBox, type LayoutLayer } from "./layout";
 import type { Advanced, GenerationRecord, GenerationRequest, InpaintAction, InputRecord, InstallItem, InstallStatus, JobView, LoraItem, LutInfo, MacBenchState, Mode, ModelsStatus, StatusResponse, OutpaintSpec, Plan, Quality, ResolutionMode, Size } from "./types";
 
 export interface Ref {
@@ -52,6 +52,8 @@ export interface Composer {
   layout?: LayoutBox[];
   /** Fork: the layout's layers (areas, paint, pictures), bottom first; `layout` holds its visible areas. */
   layoutDoc?: LayoutLayer[] | null;
+  /** Fork: "Follow the layout closely": share of the steps drawn again from the layout's guide; null = off. */
+  layoutGuide?: number | null;
 }
 
 /** A preset name from any version: older ones also had "turbo" (now Fast) and "ultra" (now Quality). */
@@ -85,6 +87,7 @@ export const emptyComposer = (prefs?: Partial<Composer>): Composer => ({
   loras: null,
   layout: [],
   layoutDoc: null,
+  layoutGuide: GUIDE_STRENGTH,
 });
 
 /** The prompt makes a new image from the reference images (rather than editing image 1). */
@@ -334,6 +337,7 @@ export function composerFromRecord(g: GenerationRecord, base: Composer): Compose
     // Fork: its layout; the sketch it was drawn as is not a reference to keep.
     layout: req?.layout ?? [],
     layoutDoc: (req?.layout_doc as LayoutLayer[] | undefined) ?? null,
+    layoutGuide: base.layoutGuide === undefined ? GUIDE_STRENGTH : base.layoutGuide,
   };
   if (req?.layout?.length || req?.layout_doc?.length) {
     c.refs = [];

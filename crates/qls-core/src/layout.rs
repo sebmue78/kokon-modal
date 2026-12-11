@@ -20,6 +20,11 @@ pub const MAX_BOXES: usize = 12;
 /// takes the sketch and three more in one go).
 pub const MAX_PICTURES: usize = 3;
 
+/// Fork: share of the steps drawn again from a layout's guide ("Follow the layout closely"): the
+/// color areas set places and sizes in the first steps, the rest is drawn freely. 0.85 is a first
+/// value (7 of Qwen-Image 2.1 Turbo's 8 steps), not measured yet; the app has a slider.
+pub const GUIDE_STRENGTH: f32 = 0.85;
+
 /// Fork: a picture placed on a layout (a photo or a cut-out from the gallery): the model gets it as a
 /// reference image to show as it is, at its place. Coordinates as [`LayoutBox`].
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
@@ -203,6 +208,21 @@ pub fn prepare_request(request: &mut GenerationRequest, style: LayoutStyle, refs
         }
         _ => request.mode = Mode::Generate,
     }
+    // Fork: "Follow the layout closely": the steps start from the guide (color areas). In a combine
+    // it is the last image (not a reference); a plain new image starts from it as from a preview.
+    let guide = request.layout_guide_image.take().filter(|g| g.starts_with("input:"));
+    let strength = request.layout_guide.filter(|v| v.is_finite()).unwrap_or(GUIDE_STRENGTH).clamp(0.3, 1.0);
+    request.layout_guide = None;
+    if let Some(g) = guide {
+        if request.mode == Mode::Compose {
+            request.images.push(g);
+            request.layout_guide = Some(strength);
+        } else {
+            request.images = vec![g];
+            request.vary = Some(strength);
+            request.from_preview = true;
+        }
+    }
     request.layout_prepared = true;
     Ok(())
 }
@@ -217,7 +237,8 @@ pub fn all_areas(request: &GenerationRequest, sketch: bool) -> Vec<LayoutBox> {
 /// Whether a prepared request uses the sketch as image 1.
 pub fn uses_sketch(request: &GenerationRequest, style: LayoutStyle) -> bool {
     let laid = !request.layout.is_empty() || !request.layout_pictures.is_empty() || request.layout_painted;
-    style == LayoutStyle::Sketch && laid && request.mode == Mode::Compose && request.images.len() == 1 + request.layout_pictures.len()
+    let guide = usize::from(request.layout_guide.is_some());
+    style == LayoutStyle::Sketch && laid && request.mode == Mode::Compose && request.images.len() == 1 + request.layout_pictures.len() + guide
 }
 
 /// The prompt of a job with a layout: the scene (the user's words, or Prompt+'s), followed by
@@ -608,6 +629,14 @@ mod tests {
         let mut again = r.clone();
         prepare_request(&mut again, LayoutStyle::Sketch, true).unwrap();
         assert_eq!(again, r);
+        // A guide: the last image of a combine; a plain new image starts from it.
+        let mut g = GenerationRequest { prompt: "a room".into(), layout: vec![b(0.0, 0.0, 0.5, 0.5, "a lamp")], layout_sketch: Some("input:s".into()), layout_guide_image: Some("input:g".into()), ..Default::default() };
+        prepare_request(&mut g, LayoutStyle::Sketch, true).unwrap();
+        assert_eq!((g.images.clone(), g.layout_guide), (vec!["input:s".to_string(), "input:g".to_string()], Some(GUIDE_STRENGTH)));
+        assert!(uses_sketch(&g, LayoutStyle::Sketch), "the guide is not a picture");
+        let mut w = GenerationRequest { prompt: "a room".into(), layout: vec![b(0.0, 0.0, 0.5, 0.5, "a lamp")], layout_guide_image: Some("input:g".into()), layout_guide: Some(0.7), ..Default::default() };
+        prepare_request(&mut w, LayoutStyle::Words, true).unwrap();
+        assert_eq!((w.mode, w.images.clone(), w.vary, w.from_preview, w.layout_guide), (Mode::Generate, vec!["input:g".to_string()], Some(0.7), true, None));
         // Paint only: a layout for the sketch models, nothing for the others.
         let painted = GenerationRequest { prompt: "a meadow".into(), layout_sketch: Some("input:s".into()), layout_painted: true, ..Default::default() };
         let mut s = painted.clone();

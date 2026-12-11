@@ -4,7 +4,7 @@
 
 import { Check, ChevronDown, Lasso, LayoutTemplate, PenTool, Square, Trash2, X } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { MAX_BOXES, docBoxes, docPainted, docPictures, layoutHint, layoutLayers, newLayer, type LayoutLayer } from "../lib/layout";
+import { GUIDE_STRENGTH, MAX_BOXES, docBoxes, docPainted, docPictures, layoutHint, layoutLayers, newLayer, type LayoutLayer } from "../lib/layout";
 import { aspectLabel, layoutRatio } from "../lib/logic";
 import { modelLabel } from "../lib/models";
 import { focusPrompt, setState, updateComposer, useStore } from "../lib/store";
@@ -93,6 +93,7 @@ export function LayoutEditor() {
   const activeRef = useRef<string | null>(null);
   activeRef.current = active?.id ?? null;
 
+  const guide = c.layoutGuide === undefined ? GUIDE_STRENGTH : c.layoutGuide;
   const ratio = layoutRatio(c);
   const scale = Math.max(1, Math.min(stage.w / ratio, stage.h));
   const ch = Math.round(scale);
@@ -198,6 +199,22 @@ export function LayoutEditor() {
               onChange={(e) => patch(active.id, { picture: { ...active.picture!, text: e.target.value } })}
             />
           </label>
+        )}
+        {!none && (
+          <div className="group layout-guide" title="Follow the layout closely: the image starts from the layout as plain color areas, so places and sizes are set from the first step. Firmer keeps more of it (and a little of its colors); freer lets the model change more.">
+            <label className="switch-row">
+              <input type="checkbox" checked={guide != null} onChange={(e) => updateComposer({ layoutGuide: e.target.checked ? GUIDE_STRENGTH : null })} />
+              <span>Follow closely</span>
+            </label>
+            {guide != null && (
+              <label className="guide-slider">
+                <span className="muted">firmer</span>
+                <input type="range" min={0.6} max={0.97} step={0.01} value={guide} onChange={(e) => updateComposer({ layoutGuide: Number(e.target.value) })} />
+                <span className="muted">freer</span>
+                <span className="guide-value">{Math.round(guide * 100)}%</span>
+              </label>
+            )}
+          </div>
         )}
         <div className="group">
           <Popover
