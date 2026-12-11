@@ -1,33 +1,31 @@
-**Kokon Modal 1.0 update: Layer+, Fix faces and Ideogram 4.6.**
+**Kokon Modal 1.0 update: Layout with layers, brush and pictures, Preview, and sampling per model.**
 
-- **Layer+ in the Layers lab.** A new "Layer+" button next to "Split into layers": the AI splits the photo into
-  transparent layers and fills in what each layer hides, whole objects and a background without holes. It runs
-  Ming-Image-0.2-Design-Layer by inclusionAI (MIT), downloaded the first time (about 19 GB).
-  - Which layers: the objects picked in the lab become the layers (in the order of the list), plus the
-    background. With nothing picked, describe the layers in words, front to back ("Layer 1: The tree
-    Layer 2: The lake Layer 3: The cottage", or one per line; a background layer is added), or let it choose
-    2 to 8 layers itself.
-  - Where a layer shows in your photo it keeps your photo's pixels; only what was hidden is drawn by the AI.
-  - "Fine detail" draws at about 1 MP instead of 0.25 MP: cleaner edges and fill, about four times slower.
-  - A progress bar shows loading the model, the steps with the time left, decoding and saving.
-  - The layers open in the layer editor like a normal split, each also as an image in the gallery.
-  - Its 12 GB text encoder is a GGUF made for Kokon Modal from the BF16 original (mean difference under 0.6/255
-    on test images): [sebmue/Ming-Image-0.2-Design-Layer-GGUF](https://huggingface.co/sebmue/Ming-Image-0.2-Design-Layer-GGUF).
-    The engine support (the layer model's frame axis, its Qwen2.5-VL vision tower) is Kokon Modal's own port.
-  - Tested on an RTX 3090 (Windows 11): about 36 s for the steps at 0.25 MP.
-
-- **Fix faces.** Small faces get a second, close-up pass after an image is made, like ADetailer: a small face
-  detector (YOLOv8s, 45 MB, downloaded once) finds faces the model drew under 240 px, and each is redrawn at a
-  larger size with the same prompt and blended back with a soft oval edge (up to 8 faces). In edits, faces that
-  the edit did not change (kept from your original) are skipped. On by default; Settings → General → Fix faces.
-
-- **New model: Ideogram 4.6 dev.** Ideogram's open image model, strong at text, posters, logos and signs: new
-  images, edits of a whole photo and combining images, 12 steps without CFG. Brushed changes and Expand are
-  plain inpainting. About 25 s for a 1 MP image or edit on an RTX 3090; in Kokon Modal's tests a poster's text
-  came out spelled right and an edit kept the rest of the scene. A 5.8 GB download (leejet's Q4_K_M GGUF); it
-  shares the text encoder with Qwen-Image 2.1 and the decoder with FLUX.3. Licence: Ideogram 4.6
-  Non-Commercial License, free for non-commercial use; commercial use only under 1 million USD yearly revenue.
-  The app shows the terms before the download. Model tips list it for every job.
-
-- **New engine** (stable-diffusion.cpp, Kokon Modal's build): Ideogram 4.6 support (upstream #2565) and the
-  Ming-Image layer model. Download it in the app when it asks.
+- **Layout with layers.** The Layout editor (the Layout button next to the aspect ratio, for new
+  images) has a Layers panel: add, order, hide, lock, rename and delete layers. Only the active layer
+  takes clicks.
+  - **Areas layers:** the boxes and outlines with what goes there, as before; several areas layers are
+    numbered on from each other.
+  - **Paint layers:** a brush and an eraser, 12 colors or any other, a size slider; Ctrl+Z takes back a
+    stroke. The strokes go into the sketch that Qwen-Image 2.1, Fibo 2.0 Dev and Ideogram 4.6 read;
+    a painting alone (with a prompt) is a layout too. FLUX.3, Krea 2 and MOSS-Image don't see paint,
+    and the editor says so.
+  - **Picture layers:** a version from the project (cut-outs from the Layers lab too) or a file,
+    moved and scaled keeping its shape, with what it shows ("my dog"). Each is given to the model as a
+    reference image and named in the prompt at its place. At most 3, with models that take references
+    (not Krea 2 and MOSS-Image).
+  - **Follow closely** (on by default): the image starts from the layout as plain color areas (softened
+    to grey, no outlines or text), so places and sizes hold from the first step; a firmer/freer slider
+    (0.85 of the steps by default). Works with every model that has Layout.
+  - The sketch's areas are filled more clearly (30 %) with a thicker outline.
+  - The layers are kept with the result and open again from it.
+- **Ideogram 4.6 reads the layout as a sketch**, like Qwen-Image 2.1 (before: positions in words).
+- **Preview.** A new eye button next to send (or Alt+Enter) renders a quick small version, about
+  512×512, without Fix faces, for new images, edits and combines; the prompt stays in the box. On the
+  preview: **Another preview** (same settings, new seed) and **Render full size**. A new image is drawn
+  again at the size you chose from the enlarged preview (0.6 of the steps, with its seed and prompt),
+  so it keeps its picture; the same seed alone draws a different picture at another size. Edits and
+  combines run again at full size with the preview's seed.
+- **Steps, CFG and sampler per model** in Settings → Models: empty fields keep the model's own (shown).
+  A LoRA with its own steps and CFG still sets them while it is on; the image's notes say what was
+  changed.
+- **Fixed:** Again on an image made with a layout failed ("remove the images"); it now runs as it was.

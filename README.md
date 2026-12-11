@@ -149,6 +149,14 @@ what changes and keep the rest in one sentence).
   the box around them. FLUX.3 reads the boxes natively (its `bbox` caption format); Qwen-Image 2.1 and Fibo 2.0
   Dev get the drawing as a reference image to follow as a plan; Krea 2 and MOSS-Image get the
   positions in words (approximate). Prompt+ writes the scene first, then the boxes are added.
+  Layouts have layers (areas, paint and pictures): a brush paints rough shapes and colors (seen by the
+  models that read the sketch: Qwen-Image 2.1, Fibo 2.0 Dev, Ideogram 4.6), and up to 3 pictures (photos
+  or cut-outs) are placed as reference images to appear as they are. "Follow closely" (on by default)
+  starts the image from the layout's areas, so places and sizes hold.
+- **Preview.** The eye button next to send (Alt+Enter) renders a quick small version (about 512×512);
+  from it, Another preview (new seed) or Render full size (a new image is drawn again from the enlarged
+  preview, with its seed, so it keeps its picture).
+- **Steps, CFG and sampler per model** in Settings → Models (empty: the model's own).
 - **Areas when editing a photo.** Next to Kokon's Colours, Paint area's One area has Rectangle,
   Outline and Freehand beside the brush and Select: each area is changed, as its own text says (or as the prompt says, if it has none). Qwen-Image 2.1
   changes all areas at once (each marked in its own color in its guide image); FLUX.3, Fibo 2.0,
