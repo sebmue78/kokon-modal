@@ -1354,8 +1354,10 @@ export async function submitComposer(opts?: { preview?: boolean }) {
     return;
   }
   // Fork: the models that read a layout as a sketch get it drawn, as image 1.
-  // Fork: all visible layers (pictures, paint, areas) drawn, bottom first.
-  if (layoutInUse(s.composer) && (s.status?.profile.layout ?? "sketch") === "sketch") {
+  // Fork: all visible layers (pictures, paint, areas) drawn, bottom first. Not with "Follow closely":
+  // the steps start from the layout then, and a labelled sketch next to it gets its text copied.
+  const guide = s.composer.layoutGuide === undefined ? GUIDE_STRENGTH : s.composer.layoutGuide;
+  if (layoutInUse(s.composer) && guide == null && (s.status?.profile.layout ?? "sketch") === "sketch") {
     try {
       const doc = layoutLayers(s.composer.layoutDoc, s.composer.layout);
       const blob = await layoutSketchPng(layoutRatio(s.composer), doc, (source) => loadPicture(urls.source(source)));
@@ -1366,7 +1368,6 @@ export async function submitComposer(opts?: { preview?: boolean }) {
     }
   }
   // Fork: "Follow the layout closely": the steps start from the layout as plain areas.
-  const guide = s.composer.layoutGuide === undefined ? GUIDE_STRENGTH : s.composer.layoutGuide;
   if (layoutInUse(s.composer) && guide != null && (s.status?.profile.layout ?? "sketch") !== "none") {
     try {
       const doc = layoutLayers(s.composer.layoutDoc, s.composer.layout);

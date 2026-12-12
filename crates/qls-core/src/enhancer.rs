@@ -570,6 +570,35 @@ pub fn request(cfg: &AppConfig, mode: ResolvedMode, prompt: &str, images: Vec<St
     }
 }
 
+/// Fork: what Prompt+ is told with a layout: the layout places the main elements (their lines are
+/// added after its text), so it writes the scene round them, without places or new main subjects.
+/// Two descriptions of where a thing goes (its area and Prompt+'s own guess) pull the image apart,
+/// and a long scene drowns the short area lines.
+pub const LAYOUT_ADDENDUM: &str = "\n\nA layout already places the picture's main elements; they are listed at the end of the user's message, and their places and descriptions are added after your text. Write only the scene as a whole around them: the setting and background, the style, the light, the colours, the mood and the camera. Never say where anything is (no left, right, centre, foreground or background positions), do not describe the listed elements in detail, and do not add other main subjects; name a listed element at most in passing.";
+
+/// Fork: the Prompt+ request for a layout: the new-image instructions (the user's own or the model's
+/// count, as for any new image), with [`LAYOUT_ADDENDUM`] last, and the areas' texts after the user's
+/// words; `painted`: the sketch has paint (it sets the composition too).
+pub fn layout_request(cfg: &AppConfig, prompt: &str, areas: &[String], painted: bool, seed: i64, detail: bool) -> TextGenRequest {
+    let mut req = request(cfg, ResolvedMode::Generate, prompt, Vec::new(), seed, false);
+    if detail {
+        req = detailed(req, ResolvedMode::Generate);
+    }
+    req.system_prompt.push_str(LAYOUT_ADDENDUM);
+    // Short, so the area lines keep their weight; Detailed mode a little longer.
+    req.system_prompt.push_str(if detail { " This replaces any length given above: at most about 150 words." } else { " This replaces any length given above: at most about 80 words." });
+    let mut text = prompt.trim().to_string();
+    if !areas.is_empty() {
+        let list: Vec<String> = areas.iter().enumerate().map(|(i, a)| format!("{}. {}", i + 1, a.trim())).collect();
+        text.push_str(&format!("\n\nPlaced by the layout (do not place or describe them): {}", list.join("; ")));
+    }
+    if painted {
+        text.push_str("\n\nA rough painted sketch sets the composition and its colours.");
+    }
+    req.prompt = text;
+    req
+}
+
 /// Step 1 of a composition: the label request for one reference (as the image model gets it),
 /// with the user's request.
 pub fn label_request(image: String, request: &str, seed: i64) -> TextGenRequest {
@@ -759,6 +788,18 @@ mod tests {
     fn json_answers_lose_their_code_fence() {
         assert_eq!(clean("```json\n{\"short_description\": \"a cat\"}\n```").as_deref(), Some("{\"short_description\": \"a cat\"}"));
         assert_eq!(clean("{\"a\": 1}").as_deref(), Some("{\"a\": 1}"));
+    }
+
+    #[test]
+    fn with_a_layout_prompt_plus_writes_the_scene_round_the_areas() {
+        let cfg = AppConfig::default();
+        let r = layout_request(&cfg, "ein See im Herbst", &["a wooden hut".into(), "a red canoe".into()], false, 7, false);
+        assert!(r.system_prompt.starts_with(T2I_SYSTEM_PROMPT) && r.system_prompt.contains("Never say where anything is") && r.system_prompt.ends_with("80 words."));
+        assert_eq!(r.prompt, "ein See im Herbst\n\nPlaced by the layout (do not place or describe them): 1. a wooden hut; 2. a red canoe");
+        assert!(r.images.is_empty() && r.sampling.seed == 7);
+        let d = layout_request(&cfg, "a meadow", &[], true, 7, true);
+        assert!(d.system_prompt.contains(DETAIL_SCENE) && d.system_prompt.ends_with("150 words."));
+        assert!(d.prompt.ends_with("sets the composition and its colours."));
     }
 
     #[test]

@@ -1673,7 +1673,11 @@ impl Engine {
                 if !areas.is_empty() || sketch {
                     // Fork: with a layout, Prompt+ writes the scene as a new image from text (the sketch
                     // is a plan, not a reference), and the boxes are added to its text.
-                    enhanced = self.enhance_prompt(id, &client, &caps, &cfg, ResolvedMode::Generate, &request.prompt, &[], seed, None, request.enhance_detail).await?;
+                    // Fork: Prompt+ knows the areas and writes only the scene round them (no places, no
+                    // new main subjects), so the layout's lines are not contradicted or drowned.
+                    let texts: Vec<String> = areas.iter().map(|a| a.text.clone()).collect();
+                    let own = enhancer::layout_request(&cfg, &request.prompt, &texts, sketch && request.layout_painted, seed, request.enhance_detail);
+                    enhanced = self.enhance_prompt(id, &client, &caps, &cfg, ResolvedMode::Generate, &request.prompt, &[], seed, Some(own), false).await?;
                     if let Some(text) = &enhanced {
                         // Fork: a JSON caption (Fibo's built-in instructions) keeps its form: the boxes go into its summary.
                         let laid = match serde_json::from_str::<serde_json::Value>(text) {

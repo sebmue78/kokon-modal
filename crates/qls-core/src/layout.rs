@@ -180,8 +180,13 @@ pub fn prepare_request(request: &mut GenerationRequest, style: LayoutStyle, refs
     request.layout = clean_boxes(&request.layout);
     request.layout_pictures = clean_pictures(&request.layout_pictures);
     let sketch = request.layout_sketch.take().filter(|s| !s.trim().is_empty());
-    // A painting alone counts for the models that see the sketch.
-    let painted = style == LayoutStyle::Sketch && sketch.is_some() && request.layout_painted;
+    let guided = request.layout_guide_image.as_deref().is_some_and(|g| g.starts_with("input:"));
+    // Fork: with a guide the steps start from the layout itself, so the labelled sketch is left out:
+    // as a reference next to it Qwen-Image 2.1 copied the sketch's text onto the image (tested
+    // 2026-12-11, 0.90 of the steps). The areas are then given in words.
+    let sketch = if guided { None } else { sketch };
+    // A painting alone counts for the models that see it: in the sketch, or in the guide (every model).
+    let painted = request.layout_painted && (guided || (style == LayoutStyle::Sketch && sketch.is_some()));
     if request.layout.is_empty() && request.layout_pictures.is_empty() && !painted {
         request.layout_pictures.clear();
         return Ok(());
@@ -629,11 +634,20 @@ mod tests {
         let mut again = r.clone();
         prepare_request(&mut again, LayoutStyle::Sketch, true).unwrap();
         assert_eq!(again, r);
-        // A guide: the last image of a combine; a plain new image starts from it.
-        let mut g = GenerationRequest { prompt: "a room".into(), layout: vec![b(0.0, 0.0, 0.5, 0.5, "a lamp")], layout_sketch: Some("input:s".into()), layout_guide_image: Some("input:g".into()), ..Default::default() };
+        // A guide: the labelled sketch is left out (the areas go in words); with pictures it is the
+        // last image of a combine, else the image starts from it.
+        let mut g = GenerationRequest { prompt: "a room".into(), layout: vec![b(0.0, 0.0, 0.5, 0.5, "a lamp")], layout_pictures: vec![pic("gen:dog", "")], layout_sketch: Some("input:s".into()), layout_guide_image: Some("input:g".into()), ..Default::default() };
         prepare_request(&mut g, LayoutStyle::Sketch, true).unwrap();
-        assert_eq!((g.images.clone(), g.layout_guide), (vec!["input:s".to_string(), "input:g".to_string()], Some(GUIDE_STRENGTH)));
-        assert!(uses_sketch(&g, LayoutStyle::Sketch), "the guide is not a picture");
+        assert_eq!((g.mode, g.images.clone(), g.layout_guide), (Mode::Compose, vec!["gen:dog".to_string(), "input:g".to_string()], Some(GUIDE_STRENGTH)));
+        assert!(!uses_sketch(&g, LayoutStyle::Sketch));
+        assert_eq!(all_areas(&g, false)[1].text, "the subject, exactly as shown in <image1>");
+        let mut s = GenerationRequest { prompt: "a room".into(), layout: vec![b(0.0, 0.0, 0.5, 0.5, "a lamp")], layout_sketch: Some("input:s".into()), layout_guide_image: Some("input:g".into()), ..Default::default() };
+        prepare_request(&mut s, LayoutStyle::Sketch, true).unwrap();
+        assert_eq!((s.mode, s.images.clone(), s.from_preview), (Mode::Generate, vec!["input:g".to_string()], true));
+        // A painting alone reaches every model through the guide.
+        let mut p = GenerationRequest { prompt: "a meadow".into(), layout_painted: true, layout_guide_image: Some("input:g".into()), ..Default::default() };
+        prepare_request(&mut p, LayoutStyle::Words, false).unwrap();
+        assert_eq!((p.mode, p.images.clone()), (Mode::Generate, vec!["input:g".to_string()]));
         let mut w = GenerationRequest { prompt: "a room".into(), layout: vec![b(0.0, 0.0, 0.5, 0.5, "a lamp")], layout_guide_image: Some("input:g".into()), layout_guide: Some(0.7), ..Default::default() };
         prepare_request(&mut w, LayoutStyle::Words, true).unwrap();
         assert_eq!((w.mode, w.images.clone(), w.vary, w.from_preview, w.layout_guide), (Mode::Generate, vec!["input:g".to_string()], Some(0.7), true, None));
