@@ -362,6 +362,10 @@ pub struct GenerationRequest {
     /// enlarged), without Fix faces, to judge the picture before the full-size render.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub preview: bool,
+    /// Fork: Fix faces for this image (the composer's Fix faces button); None = the setting
+    /// (`AppConfig::fix_faces`, for the MCP server and scripts).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fix_faces: Option<bool>,
     /// Fork: the full-size render of a new image's preview (image 1, with `vary`): sized as a new image
     /// from the request's size settings (the preview's shape), not the preview's own size.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]

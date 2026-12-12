@@ -40,6 +40,8 @@ export interface Composer {
   enhanceReview: boolean;
   /** Prompt+ "Detailed": longer prompts with more context (remembered). */
   enhanceDetail: boolean;
+  /** Fork: Fix faces for the next images (the composer's button, remembered). */
+  fixFaces?: boolean;
   /** The user's own words when the prompt in the box was written by Prompt+ (a review, or a
    * reused enhanced prompt): sent as is, without rewriting it again. */
   enhancedFrom: string | null;
@@ -82,6 +84,7 @@ export const emptyComposer = (prefs?: Partial<Composer>): Composer => ({
   enhance: prefs?.enhance === true,
   enhanceReview: prefs?.enhanceReview === true,
   enhanceDetail: prefs?.enhanceDetail === true,
+  fixFaces: prefs?.fixFaces !== false,
   enhancedFrom: null,
   create: false,
   loras: null,
@@ -167,7 +170,7 @@ export function hasOutpaint(o: OutpaintSpec | null): boolean {
 }
 
 /** A mask painted on image 1 that the request uses (not for a new image from references). */
-const maskInUse = (c: Composer) => !composing(c) && !!c.mask && !!c.refs[0] && c.mask.refKey === c.refs[0].key;
+export const maskInUse = (c: Composer) => !composing(c) && !!c.mask && !!c.refs[0] && c.mask.refKey === c.refs[0].key;
 /** Fork: a Layout is used for a new image from the prompt alone (no input images). */
 export const layoutInUse = (c: Pick<Composer, "refs" | "layout" | "layoutDoc">): boolean =>
   c.refs.length === 0 && (usableBoxes(c.layout).length > 0 || docPictures(c.layoutDoc).length > 0 || docPainted(c.layoutDoc));
@@ -184,7 +187,7 @@ export function layoutRatio(c: Pick<Composer, "aspect" | "resolution" | "customW
   return parseRatio(c.aspect) ?? 1;
 }
 
-const outpaintInUse = (c: Composer) => !composing(c) && hasOutpaint(c.outpaint);
+export const outpaintInUse = (c: Composer) => !composing(c) && hasOutpaint(c.outpaint);
 /** Fork: areas with a text on the painted area: each text is that area's instruction, so Prompt+
  * leaves them as written (it has no view of them; it invented edits, crates/qls-core/src/engine.rs). */
 export const regionsInUse = (c: Composer): boolean => maskInUse(c) && usableBoxes(c.mask!.areas).length > 0;
@@ -223,6 +226,7 @@ export function buildRequest(c: Composer, parentId?: string | null): GenerationR
     client: "ui",
     parent_id: parentId ?? null,
     // A prompt Prompt+ wrote already is sent as it is, with the user's words kept beside it.
+    fix_faces: c.fixFaces !== false,
     ...(reviewed ? { enhanced_from: c.enhancedFrom } : c.enhance && !regionsInUse(c) ? { enhance: true, ...(c.enhanceDetail ? { enhance_detail: true } : {}) } : {}),
     ...(layout
       ? {

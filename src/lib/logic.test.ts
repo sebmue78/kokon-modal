@@ -915,3 +915,10 @@ describe("previews", () => {
     expect(canPreview({ ...emptyComposer(), mode: "upscale" })).toBe(false);
   });
 });
+
+describe("fix faces button", () => {
+  it("is on by default and goes with each image", () => {
+    expect(buildRequest({ ...emptyComposer(), prompt: "a group photo" }).fix_faces).toBe(true);
+    expect(buildRequest({ ...emptyComposer({ fixFaces: false }), prompt: "a group photo" }).fix_faces).toBe(false);
+  });
+});
