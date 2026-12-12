@@ -1,10 +1,10 @@
-import { ArrowUp, Brush, Check, ChevronDown, Expand, Eye, FolderOpen, Gauge, ImagePlus, Layers, LayoutTemplate, Lightbulb, Maximize, Pencil, Settings, Settings2, SlidersHorizontal, Sparkles, Square, Undo2, WandSparkles, X } from "lucide-react";
+import { ArrowUp, Brush, Check, ChevronDown, Expand, Eye, FolderOpen, Gauge, ImagePlus, Layers, LayoutTemplate, Lightbulb, Maximize, Pencil, ScanFace, Settings, Settings2, SlidersHorizontal, Sparkles, Square, Undo2, WandSparkles, X } from "lucide-react";
 import { TipHover } from "./ModelTips";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api, urls } from "../lib/api";
 import { usableBoxes } from "../lib/layout";
 import { modelLabel } from "../lib/models";
-import { activeLoras, activeOverrides, aspectLabel, buildRequest, canPreview, composing, layoutCount, editing, expansionPixels, formatDuration, hasOutpaint, imageName, lorasFor, MAX_LORAS, moveRef, needsPrompt, parseRatio, QWEN_MODEL, toggleModelLora, typedWords, wantsPromptReview, withActionVerb, type Ref } from "../lib/logic";
+import { activeLoras, activeOverrides, aspectLabel, buildRequest, canPreview, composing, layoutCount, maskInUse, outpaintInUse, editing, expansionPixels, formatDuration, hasOutpaint, imageName, lorasFor, MAX_LORAS, moveRef, needsPrompt, parseRatio, QWEN_MODEL, toggleModelLora, typedWords, wantsPromptReview, withActionVerb, type Ref } from "../lib/logic";
 import { native } from "../lib/native";
 import { haptic } from "../lib/haptics";
 import { inBrowser, useNarrow } from "../lib/platform";
@@ -446,6 +446,26 @@ function LoraBadge() {
   );
 }
 
+/** Fork: Fix faces on or off for the next images: small faces get a close-up pass after the image is made. */
+function FixFacesPill() {
+  const on = useStore((s) => s.composer.fixFaces !== false);
+  return (
+    <button
+      className={`pill toggle ${on ? "on" : ""}`}
+      onClick={() => updateComposer({ fixFaces: !on })}
+      aria-pressed={on}
+      title={
+        on
+          ? "Fix faces on: faces the model drew small (group photos, wide shots) are found after the image is made and each is redrawn up close, as ADetailer does. A short pass per face. Click to turn off."
+          : "Fix faces off: images are kept as the model drew them. Click to turn on (small faces get a close-up pass)."
+      }
+    >
+      <ScanFace size={15} />
+      <span className="lbl">Fix faces</span>
+    </button>
+  );
+}
+
 /** Prompt+: off; on (writes the prompt, then the image is made); or on with the prompt written
  * into the box first, to read and change before pressing Enter again. */
 function PromptPlus() {
@@ -548,6 +568,8 @@ export function Composer() {
   const hasImages = c.refs.length > 0;
   const overrides = activeOverrides(c.advanced);
   const canEnhance = useStore(enhancerAvailable);
+  // Fork: Fix faces works on new images and whole-image edits (not a painted area, Expand or upscale).
+  const canFixFaces = !maskInUse(c) && !outpaintInUse(c) && c.mode !== "upscale";
   const newImage = !editing(c);
   // Prompt+ review: the prompt it is writing streams into the box, which is read-only meanwhile.
   const review = useStore((s) => s.review);
@@ -798,6 +820,8 @@ export function Composer() {
             </Popover>
 
             {canEnhance && <PromptPlus />}
+
+            {canFixFaces && <FixFacesPill />}
 
             <LoraBadge />
 

@@ -656,11 +656,11 @@ export function Settings() {
                 An edit of a whole photo redraws every pixel at the model's size. With this on, Kokon Modal puts your original back wherever the edit changed nothing, so faces and fine detail there stay as sharp as in your photo. Turn it off if an edit looks patchy at the edges of what changed.
               </span>
               <div className="field-row">
-                <span>Fix faces</span>
+                <span>Fix faces for other apps</span>
                 <Switch on={cfg.fixFaces !== false} onChange={(v) => set({ fixFaces: v })} />
               </div>
               <span className="muted" style={{ marginTop: -10 }}>
-                In a group photo or a wide shot, faces are small and the model often smears the eyes. With this on, Kokon Modal finds those faces after the image is made and redraws each one up close, as ADetailer does. It adds a short pass per face. The face finder (45 MB) is downloaded the first time.
+                In the app, Fix faces is the button under the prompt, next to Prompt+. This switch is for images that other apps ask for (the MCP server, scripts). Fix faces finds faces the model drew small and redraws each one up close, as ADetailer does; the face finder (45 MB) is downloaded the first time.
               </span>
               <div className="field-row">
                 <span>Model tips</span>

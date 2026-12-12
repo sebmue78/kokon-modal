@@ -1604,7 +1604,7 @@ impl Engine {
         let mut loras: Vec<AppliedLora> = Vec::new();
 
         // Fork: the photo an edit started from, for Fix faces to leave the faces the edit kept alone.
-        let edit_source = (cfg.fix_faces && !face_pass && plan.mode == ResolvedMode::Edit).then(|| images.first().map(|i| i.pixels.clone())).flatten();
+        let edit_source = (request.fix_faces.unwrap_or(cfg.fix_faces) && !face_pass && plan.mode == ResolvedMode::Edit).then(|| images.first().map(|i| i.pixels.clone())).flatten();
         let (contents, post) = if quick_upscale {
             // No diffusion: the source itself is enlarged.
             let src = images.into_iter().next().ok_or_else(|| AppError::invalid("Choose an image to upscale."))?;
@@ -1863,7 +1863,7 @@ impl Engine {
             && !face_pass
             && !faces_done
             && contents.len() == 1
-            && cfg.fix_faces
+            && request.fix_faces.unwrap_or(cfg.fix_faces)
             // A preview is for judging the picture quickly: its faces are fixed in the full-size render.
             && !request.preview
             && profile.capabilities.inpaint
